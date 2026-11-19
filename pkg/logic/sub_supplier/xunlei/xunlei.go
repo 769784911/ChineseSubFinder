@@ -153,16 +153,18 @@ func (s *Supplier) getSubListFromFile(filePath string, keywords []string) ([]sup
 	if nameErr != nil {
 		s.log.Warningln(s.GetSupplierName(), "name search failed:", filePath, nameErr)
 	}
-	// 同一个字幕文件可能两个来源都命中，按文件名去重，哈希结果优先保留
+	// 同一个字幕文件可能两个来源都命中，按 URL 指纹去重，哈希结果优先保留。
+	// 注意不能按 Name 去重：同一站点的候选字幕 Name 都是视频文件名，会被全部合并成一条。
 	exists := make(map[string]bool, len(outSubList))
 	for _, one := range outSubList {
-		exists[one.Name] = true
+		exists[one.GetUID()] = true
 	}
 	for _, one := range nameSubs {
-		if exists[one.Name] {
+		uid := one.GetUID()
+		if uid == "" || exists[uid] {
 			continue
 		}
-		exists[one.Name] = true
+		exists[uid] = true
 		outSubList = append(outSubList, one)
 	}
 

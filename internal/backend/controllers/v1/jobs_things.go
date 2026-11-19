@@ -126,7 +126,7 @@ func (cb *ControllerBase) DeleteJobHandler(c *gin.Context) {
 		return
 	}
 
-	if oneJob.JobStatus == taskQueue3.Downloading {
+	if oneJob.JobStatus == task_queue3.Downloading {
 		cb.log.Infoln("DeleteJobHandler: job running, removed from queue:", req.Id, oneJob.VideoFPath)
 		c.JSON(http.StatusOK, backend2.ReplyCommon{
 			Message: "ok",
