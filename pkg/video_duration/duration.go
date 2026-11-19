@@ -205,9 +205,21 @@ func Delta(videoMs, subMs int64) string {
 	return Short(subMs-videoMs)
 }
 
-// CloseEnough 判断字幕对应的影片时长与视频时长是否算同一版（相差 8% 以内）。
+// CloseEnough 判断字幕与视频时长是否算同一版（相差 8% 以内）。
 // 8% 是权衡：nfo 里的 runtime 只精确到分钟，2 小时的片子理论上允许差 ~2 分钟。
 func CloseEnough(videoMs, subMs int64) bool {
+	return CloseEnoughWithTolerance(videoMs, subMs, 0.08)
+}
+
+// CloseEnoughStrict 用于「字幕文件名里认不出番号」的候选：没有番号佐证，只能靠时长，
+// 所以门槛比番号一致的候选更严。用 6% 而不是 2%，是因为大量 JAV 字幕会伪装成普通电影名，
+// 时长常因片头片尾裁剪差 3~5%（实测 390JAC-232 的字幕名是 "Tron.Legacy.2010"，差 5.3%）。
+func CloseEnoughStrict(videoMs, subMs int64) bool {
+	return CloseEnoughWithTolerance(videoMs, subMs, 0.06)
+}
+
+// CloseEnoughWithTolerance 相差 pct 以内算同一版；任一侧时长未知时不拦。
+func CloseEnoughWithTolerance(videoMs, subMs int64, pct float64) bool {
 	if videoMs <= 0 || subMs <= 0 {
 		return true // 无法判断时不拦
 	}
@@ -215,5 +227,5 @@ func CloseEnough(videoMs, subMs int64) bool {
 	if diff < 0 {
 		diff = -diff
 	}
-	return float64(diff)/float64(videoMs) <= 0.08
+	return float64(diff)/float64(videoMs) <= pct
 }

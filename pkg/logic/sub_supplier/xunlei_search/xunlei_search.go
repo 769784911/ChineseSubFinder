@@ -214,7 +214,12 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 				kept = append(kept, h) // 时长未知，先留着，后面靠字幕内容判断
 				continue
 			}
-			if !video_duration.CloseEnough(videoMs, h.durMs) {
+			// 番号一致的候选可以宽一点；认不出番号的必须有「时长铁证」，否则极容易误收别的片子
+			enough := video_duration.CloseEnough(videoMs, h.durMs)
+			if h.code == "" {
+				enough = video_duration.CloseEnoughStrict(videoMs, h.durMs)
+			}
+			if !enough {
 				dropped++
 				s.log.Infoln(s.GetSupplierName(), "候选跳过（时长不符）:", h.item.Name,
 					"| 字幕对应时长", video_duration.Short(h.durMs),

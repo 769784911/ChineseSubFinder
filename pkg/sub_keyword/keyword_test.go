@@ -10,7 +10,7 @@ func TestCode(t *testing.T) {
 	cases := map[string]string{
 		"SONE-499.mkv":                     "SONE-499",
 		"SONE-499.srt":                     "SONE-499",
-		"SONE499.strm":                     "SONE-499", // 归一化带连字符，接口两种都认
+		"SONE499.strm":                     "SONE499", // 保持原样，接口大小写/连字符都认
 		"SIVR-063-CD1.strm":                "SIVR-063",
 		"IPVR-175-CD3.strm":                "IPVR-175",
 		"FC2-5007842-2.strm":               "FC2-5007842",
@@ -32,6 +32,15 @@ func TestCode(t *testing.T) {
 		"SONE-499 中文字幕.mp4":         "SONE-499",
 		"hhd800.com@SONE-499.mp4":     "SONE-499",
 		"FC2-5007842-2-LTX.mp4":       "FC2-5007842",
+		// 素人系列：数字前缀是系列号，属于番号的一部分
+		"n0744.strm":                  "N0744",
+		"200GANA-2796.strm":           "200GANA-2796",
+		"259LUXU-1362-C.strm":         "259LUXU-1362",
+		"300MIUM-1474-4K.strm":        "300MIUM-1474",
+		"300MAAN-1095-破解.strm":        "300MAAN-1095",
+		// 别把剧集编号当番号
+		"The.Long.Season.S01E01.2160p.mkv": "",
+		"Show.Part2.1080p.mkv":             "",
 	}
 	for in, want := range cases {
 		if got := Code(in); got != want {
@@ -90,6 +99,9 @@ func TestCodeEqual(t *testing.T) {
 		{"SONE-499", "SONE-0499"},
 		{"FC2-5007842", "fc2 5007842"},
 		{"SIVR-063", "SIVR_063"},
+		// 素人系列的数字前缀不影响比对
+		{"300MAAN-1095", "MAAN-1095"},
+		{"300MIUM-1474", "MIUM-1474"},
 	}
 	for _, pair := range same {
 		if !CodeEqual(pair[0], pair[1]) {
@@ -99,6 +111,7 @@ func TestCodeEqual(t *testing.T) {
 	diff := [][2]string{
 		{"SONE-499", "SONE-498"},
 		{"SONE-499", "SONE-4999"},
+		{"259LUXU-1362", "259LUXU-1192"},
 		{"SONE-499", ""},
 		{"", ""},
 	}

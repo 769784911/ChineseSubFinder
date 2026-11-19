@@ -20,8 +20,12 @@ import (
 const maxKeywords = 3
 
 var (
-	// SONE-499 / SONE499 / SIVR-063 / IPVR-175 / ABP-123
-	codeRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([a-z]{2,6})[-_ ]?(\d{2,5})(?:[^0-9]|$)`)
+	// SONE-499 / SONE499 / SIVR-063 / n0744 / 200GANA-2796 / 259LUXU-1362
+	// 分组：1=原样番号文本 2=数字前缀（素人系列号）3=字母 4=数字
+	codeRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])((\d{2,4})?([a-z]{1,6})[-_ ]?(\d{2,6}))(?:[^0-9]|$)`)
+
+	// 这些「字母」不是番号前缀，而是分段/集数标记
+	partWords = map[string]bool{"part": true, "pt": true, "cd": true, "disc": true, "ep": true, "vol": true}
 	// FC2-1150001 / FC2-PPV-1150001 / FC2PPV1150001
 	fc2Re = regexp.MustCompile(`(?i)\bfc2[-_ ]?(?:ppv[-_ ]?)?(\d{5,8})\b`)
 	// 多 CD / 分段后缀：SIVR-063-CD1、ABP-123-C、xxx-part2
@@ -80,20 +84,23 @@ func Code(name string) string {
 		base = trimmed
 	}
 	// 一个文件名里可能有多处像番号的东西（hhd800.com@SONE-499 里的 HHD-800 就是站点前缀），
-	// 真正的番号通常在后面，所以取最后一个不像噪声的匹配。
+	// 真正的番号通常在后面，所以取最后一个合格的匹配。
 	var found string
 	for _, m := range codeRe.FindAllStringSubmatch(base, -1) {
-		prefix := strings.ToUpper(m[1])
-		// 排除编码/分辨率这类伪番号
-		if noiseTokens[strings.ToLower(prefix)] {
+		raw := strings.ToUpper(m[1])
+		letters := strings.ToLower(m[3])
+		digits := m[4]
+		// 排除编码/分辨率这类伪番号：H265 / X264 / PART2 / CD1 ...
+		if noiseTokens[letters+digits] || noiseTokens[letters] || partWords[letters] {
 			continue
 		}
-		found = prefix + "-" + m[2]
+		// 单字母前缀（n0744）至少要有 3 位数字，否则会把 S01E01 当成番号
+		if len(letters) == 1 && len(digits) < 3 {
+			continue
+		}
+		found = raw
 	}
-	if found != "" {
-		return found
-	}
-	return ""
+	return found
 }
 
 // Clean 去掉发布组标签，留下人能读的部分：分辨率、编码、音轨、语言标记、
@@ -279,6 +286,11 @@ func CodeEqual(a, b string) bool {
 func normalizeCode(code string) string {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	code = strings.NewReplacer("-", "", "_", "", " ", "").Replace(code)
+	// 去掉素人系列的数字前缀：300MAAN-1095 和 MAAN-1095 是同一部作品，
+	// 迅雷库里存的往往是去掉前缀的写法。
+	if i := strings.IndexFunc(code, func(r rune) bool { return r < '0' || r > '9' }); i >= 2 && i <= 4 {
+		code = code[i:]
+	}
 	idx := strings.IndexFunc(code, func(r rune) bool { return r >= '0' && r <= '9' })
 	if idx < 0 {
 		return code
