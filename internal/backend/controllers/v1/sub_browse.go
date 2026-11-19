@@ -2,9 +2,12 @@ package v1
 
 import (
 	"net/http"
+	"path/filepath"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/downloader"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_keyword"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 	"github.com/gin-gonic/gin"
 )
 
@@ -36,27 +39,17 @@ func (cb *ControllerBase) SubBrowseListHandler(c *gin.Context) {
 		return
 	}
 
-	candidates, err := cb.cronHelper.Downloader.BrowseSubtitles(common.VideoType(req.VideoType), req.VideoFPath, req.Keyword)
+	candidates, keywords, err := cb.cronHelper.Downloader.BrowseSubtitles(
+		common.VideoType(req.VideoType), req.VideoFPath, req.Keyword)
 	if err != nil {
 		return
-	}
-
-	videoCode := ""
-	videoMs := int64(0)
-	if len(candidates) > 0 {
-		videoCode = candidates[0].VideoCode
-		videoMs = candidates[0].VideoMs
-	}
-	keywords := make([]string, 0, 1)
-	if len(candidates) > 0 {
-		keywords = append(keywords, candidates[0].KeywordHit)
 	}
 
 	c.JSON(http.StatusOK, replySubBrowse{
 		Candidates: candidates,
 		Keywords:   keywords,
-		VideoCode:  videoCode,
-		VideoMs:    videoMs,
+		VideoCode:  sub_keyword.Code(filepath.Base(req.VideoFPath)),
+		VideoMs:    video_duration.Of(req.VideoFPath),
 	})
 }
 

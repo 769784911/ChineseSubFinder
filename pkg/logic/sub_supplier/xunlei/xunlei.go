@@ -196,6 +196,9 @@ func (s *Supplier) getSubListByCid(filePath string) ([]supplier.SubInfo, error) 
 			s.log.Error("FileDownloader.Get", err)
 			continue
 		}
+		if v.Sname != "" {
+			subInfo.Name = v.Sname
+		}
 
 		outSubList = append(outSubList, *subInfo)
 	}

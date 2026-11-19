@@ -273,6 +273,10 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 			s.log.Errorln(s.GetSupplierName(), "下载候选失败", h.item.Name, err)
 			continue
 		}
+		// 候选名必须保留接口返回的字幕文件名，否则几份字幕全都叫视频名，人工挑选时没法区分
+		if h.item.Name != "" {
+			subInfo.Name = h.item.Name
+		}
 		out = append(out, *subInfo)
 	}
 	if len(out) == 0 {

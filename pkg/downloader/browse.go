@@ -55,30 +55,37 @@ func lockVideo(path string) func() {
 	return mu.Unlock
 }
 
-// BrowseCandidate 搜索接口返回的一条字幕（未下载）
+// BrowseCandidate 搜索接口返回的一条字幕（未下载）。
+// 前几个字段是接口原样返回的，不改写、不重命名，界面上直接展示。
 type BrowseCandidate struct {
-	Name      string `json:"name"`
+	Name       string   `json:"name"`        // 字幕文件本身的文件名
+	SimpleName string   `json:"simple_name"` // 接口给的简体名
+	Ext        string   `json:"ext"`         // 字幕类型：srt / ass
+	Duration   int64    `json:"duration"`    // 接口给的时长（毫秒）
+	DurationT  string   `json:"duration_t"`  // 上面那个时长换算成 时:分:秒
+	Languages  []string `json:"languages"`   // 接口给的语言（原值）
+	Score      int64    `json:"score"`       // 接口自己的打分
+	URL        string   `json:"url"`
+
+	// 下面是算出来的辅助信息，只用于排序和标注
 	Site      string `json:"site"`
-	Language  string `json:"language"`
-	IsChinese bool   `json:"is_chinese"`
-	Ext       string `json:"ext"`
-	URL       string `json:"url"`
-	Duration  int64  `json:"duration"`  // 接口给出的、这份字幕对应的影片时长（毫秒）
-	DeltaMs   int64  `json:"delta_ms"`  // 与视频时长的差值
-	HasDelta  bool   `json:"has_delta"` // 视频与字幕时长都已知
-	Code      string `json:"code"`      // 从字幕文件名里提取的番号
+	Language  string `json:"language"`   // 语言归一成中文（简体/简英/...）
+	IsChinese bool   `json:"is_chinese"` //
+	Code      string `json:"code"`       // 从文件名里提取的番号
 	// CodeState: match=与视频番号一致 / mismatch=不一致 / unknown=认不出 / novideo=视频没有番号
 	CodeState  string `json:"code_state"`
+	DeltaMs    int64  `json:"delta_ms"`
+	HasDelta   bool   `json:"has_delta"`
 	VideoMs    int64  `json:"video_ms"`
 	VideoCode  string `json:"video_code"`
-	KeywordHit string `json:"keyword_hit"` // 用哪个关键词搜出来的
+	KeywordHit string `json:"keyword_hit"`
 }
 
 // BrowseSubtitles 只调用搜索接口，返回全部结果（去重、排序），不下载任何东西。
 // keyword 为空时按视频文件名自动生成关键词（番号 / 标题+年份）。
-func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, keyword string) ([]BrowseCandidate, error) {
+func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, keyword string) ([]BrowseCandidate, []string, error) {
 	if pkg.IsFile(videoFPath) == false {
-		return nil, fmt.Errorf("视频不存在: %s", videoFPath)
+		return nil, nil, fmt.Errorf("视频不存在: %s", videoFPath)
 	}
 
 	videoCode := sub_keyword.Code(filepath.Base(videoFPath))
@@ -97,13 +104,13 @@ func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, key
 		} else {
 			nfo, err := decode.GetVideoNfoInfo4OneSeriesEpisode(videoFPath)
 			if err != nil {
-				return nil, fmt.Errorf("读取这一集的 nfo 信息失败: %v", err)
+				return nil, nil, fmt.Errorf("读取这一集的 nfo 信息失败: %v", err)
 			}
 			keywords = sub_keyword.ForEpisode(videoFPath, nfo, nfo.Season, nfo.Episode)
 		}
 	}
 	if len(keywords) == 0 {
-		return nil, errors.New("没有可用的搜索关键词")
+		return nil, nil, errors.New("没有可用的搜索关键词")
 	}
 
 	out := make([]BrowseCandidate, 0, 32)
@@ -123,12 +130,17 @@ func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, key
 			itemLang := language.LangConverter4Sub_Supplier(item.LangString())
 			c := BrowseCandidate{
 				Name:       item.Name,
+				SimpleName: item.SimpleName,
+				Ext:        strings.TrimPrefix(strings.ToLower(item.Ext), "."),
+				Duration:   item.Duration,
+				DurationT:  video_duration.Short(item.Duration),
+				Languages:  item.Languages,
+				Score:      item.Score,
+				URL:        item.Url,
+
 				Site:       common.SubSiteXunLeiSearch,
 				Language:   language.Lang2ChineseString(itemLang),
 				IsChinese:  language.HasChineseLang(itemLang),
-				Ext:        strings.TrimPrefix(strings.ToLower(item.Ext), "."),
-				URL:        item.Url,
-				Duration:   item.Duration,
 				Code:       sub_keyword.Code(item.Name),
 				VideoMs:    videoMs,
 				VideoCode:  videoCode,
@@ -186,7 +198,7 @@ func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, key
 		out = out[:300]
 	}
 	d.log.Infof("BrowseSubtitles %s | 关键词 %v | 返回 %d 条", filepath.Base(videoFPath), keywords, len(out))
-	return out, nil
+	return out, keywords, nil
 }
 
 // DownloadBrowsed 下载用户挑中的那条字幕，解析后写到视频旁边。
