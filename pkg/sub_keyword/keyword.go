@@ -56,9 +56,17 @@ var (
 	}
 )
 
+// 中日的「破解/流出/中文字幕」这类中文后缀，直接按字符串去掉
+var codeSuffixWords = []string{"无码破解", "破解版", "破解", "流出", "无码", "中文字幕", "中字", "字幕"}
+
 // Code 从名字里提取番号，返回归一化后的 "ABC-123"；没有则返回空串。
+//
+// SONE-499-LTX / [破解]SONE-499-C / SONE-499-4K-CD1 都会得到 SONE-499。
 func Code(name string) string {
 	base := strings.TrimSuffix(name, filepath.Ext(name))
+	for _, w := range codeSuffixWords {
+		base = strings.ReplaceAll(base, w, " ")
+	}
 
 	if m := fc2Re.FindStringSubmatch(base); m != nil {
 		return "FC2-" + m[1]
@@ -71,12 +79,19 @@ func Code(name string) string {
 		}
 		base = trimmed
 	}
-	if m := codeRe.FindStringSubmatch(base); m != nil {
+	// 一个文件名里可能有多处像番号的东西（hhd800.com@SONE-499 里的 HHD-800 就是站点前缀），
+	// 真正的番号通常在后面，所以取最后一个不像噪声的匹配。
+	var found string
+	for _, m := range codeRe.FindAllStringSubmatch(base, -1) {
 		prefix := strings.ToUpper(m[1])
 		// 排除编码/分辨率这类伪番号
-		if noiseTokens[strings.ToLower(prefix)] == false {
-			return prefix + "-" + m[2]
+		if noiseTokens[strings.ToLower(prefix)] {
+			continue
 		}
+		found = prefix + "-" + m[2]
+	}
+	if found != "" {
+		return found
 	}
 	return ""
 }
@@ -84,6 +99,10 @@ func Code(name string) string {
 // Clean 去掉发布组标签，留下人能读的部分：分辨率、编码、音轨、语言标记、
 // 方括号里的站点名。SxxExx 与年份保留，它们对搜索有帮助。
 func Clean(name string) string {
+	// 有番号时，最干净的搜索词就是番号本身：其余部分（-LTX、破解、4K、CD1）只会降低命中率
+	if code := Code(name); code != "" {
+		return code
+	}
 	base := strings.TrimSuffix(name, filepath.Ext(name))
 	// 方括号里的东西基本都是站点名/字幕组；(2026) 里的年份要留下
 	base = braceRe.ReplaceAllString(base, " ")
@@ -248,4 +267,22 @@ func dedup(in []string) []string {
 		}
 	}
 	return out
+}
+
+// CodeEqual 判断两个番号是不是同一部作品。
+// 忽略大小写、分隔符和数字前导 0：SONE-499 / sone499 / SONE-0499 视为相同。
+func CodeEqual(a, b string) bool {
+	na, nb := normalizeCode(a), normalizeCode(b)
+	return na != "" && na == nb
+}
+
+func normalizeCode(code string) string {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	code = strings.NewReplacer("-", "", "_", "", " ", "").Replace(code)
+	idx := strings.IndexFunc(code, func(r rune) bool { return r >= '0' && r <= '9' })
+	if idx < 0 {
+		return code
+	}
+	digits := strings.TrimLeft(code[idx:], "0")
+	return code[:idx] + digits
 }

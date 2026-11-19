@@ -8,6 +8,7 @@ package video_duration
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -176,4 +177,43 @@ func parseTime(s string) int64 {
 		return 0
 	}
 	return (int64(h)*3600+int64(m)*60+int64(sec))*1000 + fracMs
+}
+
+// Short 把毫秒格式化成人看的样子：1:59:28 / 2m30s
+func Short(ms int64) string {
+	neg := ""
+	if ms < 0 {
+		neg = "-"
+		ms = -ms
+	}
+	total := ms / 1000
+	h, m, s := total/3600, (total%3600)/60, total%60
+	if h > 0 {
+		return fmt.Sprintf("%s%d:%02d:%02d", neg, h, m, s)
+	}
+	if m > 0 {
+		return fmt.Sprintf("%s%dm%02ds", neg, m, s)
+	}
+	return fmt.Sprintf("%s%ds", neg, s)
+}
+
+// Delta 返回「字幕比视频长/短多少」的可读字符串，用于日志
+func Delta(videoMs, subMs int64) string {
+	if videoMs <= 0 || subMs <= 0 {
+		return "未知"
+	}
+	return Short(subMs-videoMs)
+}
+
+// CloseEnough 判断字幕对应的影片时长与视频时长是否算同一版（相差 8% 以内）。
+// 8% 是权衡：nfo 里的 runtime 只精确到分钟，2 小时的片子理论上允许差 ~2 分钟。
+func CloseEnough(videoMs, subMs int64) bool {
+	if videoMs <= 0 || subMs <= 0 {
+		return true // 无法判断时不拦
+	}
+	diff := videoMs - subMs
+	if diff < 0 {
+		diff = -diff
+	}
+	return float64(diff)/float64(videoMs) <= 0.08
 }

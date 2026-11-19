@@ -40,7 +40,7 @@ func TestPickBest(t *testing.T) {
 		{"english only is never picked", []subparser.FileInfo{english}, prio("bilingual", true), video, ""},
 	}
 	for _, c := range cases {
-		got := pickBest(c.subs, c.vid, 0, c.p, 0)
+		got := pickBest(c.subs, c.vid, 0, c.p, 0, nil)
 		gotPath := ""
 		if got != nil {
 			gotPath = got.FileFullPath
@@ -88,7 +88,7 @@ func TestPickBestPrefersDuration(t *testing.T) {
 	wrongCut := withDialogue("subhd", "Odyssey.2026.2160p.WEB-DL.H.265-FLUX.chs.srt", language.ChineseSimple, "01:26:10,000")
 
 	p := prio(settings.SubLangChs, true)
-	got := pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000)
+	got := pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000, nil)
 	if got == nil || got.FileFullPath != rightCut.FileFullPath {
 		t.Fatalf("duration should win, got %v", got)
 	}
@@ -96,7 +96,7 @@ func TestPickBestPrefersDuration(t *testing.T) {
 	// 关掉时长匹配后回到原来的发布组规则
 	off := false
 	p.DurationMatch = &off
-	got = pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000)
+	got = pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000, nil)
 	if got == nil || got.FileFullPath != wrongCut.FileFullPath {
 		t.Fatalf("with duration matching off the release match should win, got %v", got)
 	}

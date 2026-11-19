@@ -231,12 +231,17 @@ func GetFrontNameAndOrgName(log *logrus.Logger, info *supplier.SubInfo) string {
 
 	infoName := ""
 	fileName, err := decode.GetVideoInfoFromFileName(info.Name)
-	if err != nil {
-		log.Warnln("", err)
-		// 替换特殊字符
-		infoName = pkg.ReplaceSpecString(info.Name, "x")
-	} else {
+	if err == nil && fileName.Season > 0 && fileName.Episode > 0 {
+		// 连续剧：归一化成 名称_SxEy，方便后续按集对号入座
 		infoName = fileName.Title + "_S" + strconv.Itoa(fileName.Season) + "E" + strconv.Itoa(fileName.Episode) + filepath.Ext(info.Name)
+	}
+	if infoName == "" {
+		// 电影 / 番号类：保留原始文件名。之前一律改写成「标题_S0E0」，
+		// 会把番号（SONE-499 → SONE）和发布组信息全丢掉，后续无法核对字幕和视频是不是同一部。
+		if err != nil {
+			log.Debugln("GetFrontNameAndOrgName 解析失败，沿用原文件名:", info.Name, err)
+		}
+		infoName = safeSubFileName(info.Name)
 	}
 	if len(infoName) < 1 {
 		infoName = pkg.RandStringBytesMaskImprSrcSB(10) + filepath.Ext(info.Name)
@@ -641,4 +646,19 @@ func GetVADInfoFeatureFromSubNew(fileInfo *subparser.FileInfo, SkipFrontAndEndPe
 	outSubUnits.SetOffsetEndTime(tmpEndTime)
 
 	return outSubUnits, nil
+}
+
+// safeSubFileName 只替换文件系统不允许的字符，其余原样保留。
+// 不能用 ReplaceSpecString：它会把 "-" "." 空格都换成 x，番号和发布组信息就没了。
+func safeSubFileName(name string) string {
+	base := filepath.Base(name)
+	base = strings.NewReplacer(
+		"/", "_", "\\", "_", ":", " ", "*", " ", "?", " ",
+		"\"", "'", "<", " ", ">", " ", "|", " ",
+	).Replace(base)
+	if len(base) > 150 {
+		ext := filepath.Ext(base)
+		base = base[:150-len(ext)] + ext
+	}
+	return base
 }

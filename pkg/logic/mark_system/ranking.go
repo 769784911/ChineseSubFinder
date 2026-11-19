@@ -5,10 +5,12 @@ import (
 	"regexp"
 	"strings"
 
+	language2 "github.com/ChineseSubFinder/ChineseSubFinder/pkg/language"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/language"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/subparser"
+	"github.com/sirupsen/logrus"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 )
 
@@ -36,27 +38,64 @@ func (a rankKey) better(b rankKey) bool {
 }
 
 // pickBest returns the highest-ranked Chinese subtitle, or nil.
-func pickBest(infos []subparser.FileInfo, videoPath string, subTypePriority int, prio *settings.SubPriority, videoMs int64) *subparser.FileInfo {
+//
+// 两个硬性排除，避免「随便挑一个」：
+//  1. 非中文（一直如此）
+//  2. 时长明显对不上（视频和字幕都能读出时长、且相差超过 8%）—— 多半是另一部片子/另一个剪辑
+//
+// 选中和排除都打日志：关键字、候选明细在下载阶段已经打过，这里负责说清楚「最后选了哪个、为什么」。
+func pickBest(infos []subparser.FileInfo, videoPath string, subTypePriority int, prio *settings.SubPriority, videoMs int64, log *logrus.Logger) *subparser.FileInfo {
 	videoTags := releaseTags(filepath.Base(videoPath))
 	useDuration := prio.DurationMatch == nil || *prio.DurationMatch
 	var best *subparser.FileInfo
 	var bestKey rankKey
+	var rejectedByDuration int
 	for i := range infos {
 		lt := langTier(infos[i].Lang, prio.Language)
 		if lt == 0 {
+			if log != nil {
+				log.Debugln("候选跳过（非中文）:", filepath.Base(infos[i].FileFullPath))
+			}
 			continue
 		}
+		subMs := video_duration.OfSubtitle(infos[i])
 		durTier := durTierUnknown
 		if useDuration {
-			durTier = durationTier(videoMs, video_duration.OfSubtitle(infos[i]))
+			durTier = durationTier(videoMs, subMs)
+			if videoMs > 0 && subMs > 0 && durTier == durTierMismatch {
+				rejectedByDuration++
+				if log != nil {
+					log.Infoln("候选跳过（时长不符）:", filepath.Base(infos[i].FileFullPath),
+						"| 字幕", video_duration.Short(subMs), "| 视频", video_duration.Short(videoMs))
+				}
+				continue
+			}
 		}
 		key := rankKey{durTier, 0, lt, formatScore(infos[i].Ext, subTypePriority), siteScore(infos[i].FromWhereSite, prio.SiteOrder)}
 		if prio.MatchRelease == nil || *prio.MatchRelease {
 			key[1] = releaseScore(videoTags, releaseTags(filepath.Base(infos[i].FileFullPath)))
 		}
+		if log != nil {
+			log.Debugln("候选打分:", filepath.Base(infos[i].FileFullPath),
+				"| 时长档", durTier, "| 发布组匹配", key[1], "| 语言档", lt,
+				"| 格式", key[3], "| 站点", key[4], "| 时长差", video_duration.Delta(videoMs, subMs))
+		}
 		if best == nil || key.better(bestKey) {
 			best, bestKey = &infos[i], key
 		}
+	}
+	if best == nil {
+		if log != nil && rejectedByDuration > 0 {
+			log.Warningln("没有可用的中文字幕：", len(infos), "个候选里有", rejectedByDuration, "个时长不符，其余不是中文")
+		}
+		return nil
+	}
+	if log != nil {
+		log.Infoln("最终选择:", filepath.Base(best.FileFullPath),
+			"| 站点", best.FromWhereSite,
+			"| 语言", language2.Lang2ChineseString(best.Lang),
+			"| 时长差", video_duration.Delta(videoMs, video_duration.OfSubtitle(*best)),
+			"| 打分", bestKey)
 	}
 	return best
 }

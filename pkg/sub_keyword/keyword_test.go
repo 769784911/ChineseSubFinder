@@ -21,6 +21,17 @@ func TestCode(t *testing.T) {
 		"The.Long.Season.S01E01.2160p.NF.WEB-DL.H.265.mkv":             "",
 		"1080p.mkv":     "",
 		"h265-hevc.mkv": "",
+		// 常见的干扰后缀，都不应该影响番号
+		"SONE-499-LTX.mkv":            "SONE-499",
+		"SONE-499-C.mp4":              "SONE-499",
+		"SONE-499-C2.mp4":             "SONE-499",
+		"SONE-499-4K.mkv":             "SONE-499",
+		"SONE-499-CD1.strm":           "SONE-499",
+		"[破解]SONE-499.mp4":          "SONE-499",
+		"SONE-499无码破解.mp4":          "SONE-499",
+		"SONE-499 中文字幕.mp4":         "SONE-499",
+		"hhd800.com@SONE-499.mp4":     "SONE-499",
+		"FC2-5007842-2-LTX.mp4":       "FC2-5007842",
 	}
 	for in, want := range cases {
 		if got := Code(in); got != want {
@@ -34,6 +45,8 @@ func TestClean(t *testing.T) {
 		"Odyssey.2026.2160p.WEB-DL.DDP5.1.H.265-FLUX.mkv": "Odyssey 2026 FLUX",
 		"[Studio] SONE-499 [4K 2160p].strm":               "SONE-499",
 		"仙逆剧场版：弑仙之战 (2026) - 2160p.H265 10bit.mkv":   "仙逆剧场版：弑仙之战 2026",
+		// 有番号时，最干净的搜索词就是番号本身
+		"SONE-499-LTX 破解 4K.mkv": "SONE-499",
 	}
 	for in, want := range cases {
 		if got := Clean(in); got != want {
@@ -68,5 +81,30 @@ func TestForJavUsesCode(t *testing.T) {
 	got := ForMovie("/media/x/9KG/VR/坂道みる/SIVR-063/SIVR-063-CD1.strm", types.VideoNfoInfo{})
 	if len(got) == 0 || got[0] != "SIVR-063" {
 		t.Fatalf("code should come first, got %v", got)
+	}
+}
+
+func TestCodeEqual(t *testing.T) {
+	same := [][2]string{
+		{"SONE-499", "sone499"},
+		{"SONE-499", "SONE-0499"},
+		{"FC2-5007842", "fc2 5007842"},
+		{"SIVR-063", "SIVR_063"},
+	}
+	for _, pair := range same {
+		if !CodeEqual(pair[0], pair[1]) {
+			t.Errorf("%q and %q should be equal", pair[0], pair[1])
+		}
+	}
+	diff := [][2]string{
+		{"SONE-499", "SONE-498"},
+		{"SONE-499", "SONE-4999"},
+		{"SONE-499", ""},
+		{"", ""},
+	}
+	for _, pair := range diff {
+		if CodeEqual(pair[0], pair[1]) {
+			t.Errorf("%q and %q should not be equal", pair[0], pair[1])
+		}
 	}
 }

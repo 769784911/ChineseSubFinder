@@ -26,13 +26,14 @@ import (
 	types_language "github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/language"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/series"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/supplier"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/xunlei_oracle"
 	"github.com/sirupsen/logrus"
 )
 
 const (
 	// 每个关键词最多取几条候选
-	perKeywordTopN = 4
+	perKeywordTopN = 6
 	// 一个视频最多下载几份候选：时长/语言排序需要多个候选才有意义，但每份都要花一次请求配额
 	maxDownloadPerVideo = 4
 	// 存活探测词：挑一个有稳定结果的片子，不要用番号（很多番号本来就没字幕）
@@ -146,20 +147,17 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		}
 	}
 
-	type hit struct {
-		item xunlei_oracle.Item
-		lang types_language.MyLanguage
-	}
-	hits := make([]hit, 0, perKeywordTopN*len(keywords))
+	hits := make([]candidate, 0, perKeywordTopN*len(keywords))
 	seen := make(map[string]bool)
 
+	videoCode := sub_keyword.Code(filepath.Base(filePath))
 	for _, keyword := range keywords {
 		items, err := xunlei_oracle.Search(keyword)
 		if err != nil {
 			s.log.Warningln(s.GetSupplierName(), "search", keyword, err)
 			continue
 		}
-		s.log.Infoln(s.GetSupplierName(), "search by name:", keyword, "->", len(items), "results")
+		s.log.Infof("%s 关键字 %q 搜到 %d 条", s.GetSupplierName(), keyword, len(items))
 
 		taken := 0
 		for _, item := range items {
@@ -172,20 +170,75 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 				continue
 			}
 			seen[item.Cid] = true
-			hits = append(hits, hit{item: item, lang: tmpLang})
+			hits = append(hits, candidate{
+				item: item, lang: tmpLang, code: sub_keyword.Code(item.Name), durMs: item.Duration,
+			})
 			taken++
 			if taken >= perKeywordTopN {
 				break
 			}
 		}
+		// 已经攒够候选就够用了，后面的关键词不必再打（每个请求都要花配额）
+		if len(hits) >= perKeywordTopN {
+			break
+		}
 	}
 
 	if len(hits) == 0 {
+		s.log.Infoln(s.GetSupplierName(), "没有搜到任何字幕:", filepath.Base(filePath))
 		return nil, nil
 	}
 
-	// 中文优先，其次按接口自己的打分
+	// ---- 番号校验 ----
+	// 迅雷的搜索是模糊匹配，"SONE-499" 也可能返回 SONE-498、SONE-4xx 合辑之类的字幕。
+	if videoCode != "" {
+		var mismatched int
+		hits, mismatched = splitByCode(videoCode, hits)
+		s.log.Infoln(s.GetSupplierName(), "番号校验:", videoCode,
+			"| 保留", len(hits), "条 | 丢弃（番号不符或无番号）", mismatched, "条")
+		if len(hits) == 0 {
+			s.log.Warningln(s.GetSupplierName(), "搜索结果的番号全部对不上，放弃这个视频:", videoCode)
+			return nil, nil
+		}
+	}
+
+	// ---- 时长闸门 ----
+	// 搜索接口本身就返回每份字幕对应的影片时长，不用先下载再判断：
+	// 差太多的（另一部同名片、另一个剪辑）直接丢掉，既省请求也不会挑错。
+	videoMs := video_duration.Of(filePath)
+	if videoMs > 0 {
+		kept := make([]candidate, 0, len(hits))
+		dropped := 0
+		for _, h := range hits {
+			if h.durMs <= 0 {
+				kept = append(kept, h) // 时长未知，先留着，后面靠字幕内容判断
+				continue
+			}
+			if !video_duration.CloseEnough(videoMs, h.durMs) {
+				dropped++
+				s.log.Infoln(s.GetSupplierName(), "候选跳过（时长不符）:", h.item.Name,
+					"| 字幕对应时长", video_duration.Short(h.durMs),
+					"| 视频时长", video_duration.Short(videoMs),
+					"| 相差", video_duration.Delta(videoMs, h.durMs))
+				continue
+			}
+			kept = append(kept, h)
+		}
+		hits = kept
+		s.log.Infoln(s.GetSupplierName(), "时长校验:", "视频", video_duration.Short(videoMs),
+			"| 保留", len(hits), "条 | 丢弃", dropped, "条")
+		if len(hits) == 0 {
+			s.log.Warningln(s.GetSupplierName(), "候选中没有时长对得上的，放弃这个视频:", filepath.Base(filePath))
+			return nil, nil
+		}
+	}
+
+	// 排序：时长最接近的优先，其次中文，其次接口自己的打分
 	sort.SliceStable(hits, func(i, j int) bool {
+		di, dj := durDistance(hits[i].durMs, videoMs), durDistance(hits[j].durMs, videoMs)
+		if di != dj {
+			return di < dj
+		}
 		ci, cj := language.HasChineseLang(hits[i].lang), language.HasChineseLang(hits[j].lang)
 		if ci != cj {
 			return ci
@@ -196,13 +249,23 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		hits = hits[:maxDownloadPerVideo]
 	}
 
+	// 把最终要下载的候选打出来：名字、语言、格式、番号、接口给的时长
+	for i, h := range hits {
+		s.log.Infoln(s.GetSupplierName(), fmt.Sprintf("候选[%d]", i+1), h.item.Name,
+			"| 语言", language.Lang2ChineseString(h.lang),
+			"|", strings.TrimPrefix(h.item.Ext, "."),
+			"| 番号", orNone(h.code),
+			"| 时长", formatDuration(h.item.Duration),
+			"| 时长差", video_duration.Delta(videoMs, h.item.Duration), "| URL", h.item.Url)
+	}
+
 	videoFileName := filepath.Base(filePath)
 	out := make([]supplier.SubInfo, 0, len(hits))
 	for i, h := range hits {
 		subInfo, err := s.fileDownloader.Get(s.GetSupplierName(), int64(i), videoFileName,
 			h.item.Url, h.item.Score, 0, h.item.Cid)
 		if err != nil {
-			s.log.Errorln(s.GetSupplierName(), "download", h.item.Name, err)
+			s.log.Errorln(s.GetSupplierName(), "下载候选失败", h.item.Name, err)
 			continue
 		}
 		out = append(out, *subInfo)
@@ -211,4 +274,69 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		return nil, fmt.Errorf("%s downloaded nothing for %s", s.GetSupplierName(), strings.Join(keywords, " / "))
 	}
 	return out, nil
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// formatDuration 接口给的是毫秒
+func formatDuration(ms int64) string {
+	if ms <= 0 {
+		return "-"
+	}
+	total := ms / 1000
+	return fmt.Sprintf("%d:%02d:%02d", total/3600, (total%3600)/60, total%60)
+}
+
+// candidate 一条候选字幕，带上从文件名里提取的番号
+type candidate struct {
+	item  xunlei_oracle.Item
+	lang  types_language.MyLanguage
+	code  string
+	durMs int64 // 接口给出的「这份字幕对应的影片时长」，0 表示未知
+}
+
+// splitByCode 只保留番号与视频一致的候选。
+//
+// 规则（宁可不下，也不下错）：
+//   - 番号一致 → 保留
+//   - 认不出番号 → 只有在这一批里没有一条一致的，才退而使用（记在返回值里）
+//   - 番号不一致 → 一律丢弃
+//
+// 返回值 kept 是要继续用的候选，dropped 是被丢弃的条数。
+func splitByCode(videoCode string, cands []candidate) (kept []candidate, dropped int) {
+	if videoCode == "" {
+		return cands, 0
+	}
+	matched := make([]candidate, 0, len(cands))
+	unknown := make([]candidate, 0, len(cands))
+	for _, c := range cands {
+		switch {
+		case c.code == "":
+			unknown = append(unknown, c)
+		case sub_keyword.CodeEqual(c.code, videoCode):
+			matched = append(matched, c)
+		}
+	}
+	if len(matched) > 0 {
+		return matched, len(cands) - len(matched)
+	}
+	// 一条都对不上时，只能用认不出番号的（很多字幕组不起番号名）
+	return unknown, len(cands) - len(unknown)
+}
+
+// durDistance 用于排序：时长相差的绝对值，未知时排最后（返回最大值）
+func durDistance(subMs, videoMs int64) int64 {
+	if subMs <= 0 || videoMs <= 0 {
+		return 1 << 62
+	}
+	if d := subMs - videoMs; d < 0 {
+		return -d
+	} else {
+		return d
+	}
 }

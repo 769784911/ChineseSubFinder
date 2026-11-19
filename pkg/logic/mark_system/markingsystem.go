@@ -42,7 +42,7 @@ func (m MarkingSystem) SelectOneSubFile(videoPath string, organizeSubFiles []str
 	for _, infos := range m.parseSubFileInfo(organizeSubFiles) {
 		all = append(all, infos...)
 	}
-	return pickBest(all, videoPath, subTypePriority, prio, video_duration.Of(videoPath))
+	return pickBest(all, videoPath, subTypePriority, prio, video_duration.Of(videoPath), m.log)
 }
 
 // SelectEachSiteTop1SubFile 每个网站最优的文件
@@ -52,7 +52,7 @@ func (m MarkingSystem) SelectEachSiteTop1SubFile(videoPath string, organizeSubFi
 	var outSubParserFileInfos = make([]subparser.FileInfo, 0)
 	videoMs := video_duration.Of(videoPath)
 	for siteName, infos := range m.parseSubFileInfo(organizeSubFiles) {
-		if best := pickBest(infos, videoPath, subTypePriority, prio, videoMs); best != nil {
+		if best := pickBest(infos, videoPath, subTypePriority, prio, videoMs, m.log); best != nil {
 			outSiteName = append(outSiteName, siteName)
 			outSubParserFileInfos = append(outSubParserFileInfos, *best)
 		}
