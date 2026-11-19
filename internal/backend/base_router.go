@@ -150,6 +150,10 @@ func InitRouter(
 		GroupV1.POST("/subtitles/is_manual_upload_2_local_in_queue", cbV1.IsManualUploadSubtitle2LocalJobInQueue)
 		GroupV1.POST("/subtitles/get_generate_upload_url_info", cbV1.GetGenerateUploadURLHandle)
 
+		// 字幕「接口清单」：列出接口返回的全部结果，人工挑选后单独下载（与自动下载隔离）
+		GroupV1.POST("/subtitles/browse/list", cbV1.SubBrowseListHandler)
+		GroupV1.POST("/subtitles/browse/download", cbV1.SubBrowseDownloadHandler)
+
 		GroupV1.POST("/subtitles/search/start", cbV1.SubSearchStartHandler)
 		GroupV1.GET("/subtitles/search/status", cbV1.SubSearchStatusHandler)
 		GroupV1.POST("/subtitles/search/pick", cbV1.SubSearchPickHandler)

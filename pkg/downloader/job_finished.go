@@ -29,11 +29,14 @@ var chosenSubs sync.Map
 
 var subSiteRe = regexp.MustCompile(`^\[(\w+)\]_`) // same naming rule as sub_parser_hub.getFromWhereSite
 
+// 临时文件名里的 "[站点]_序号_" 前缀不该出现在历史记录的字幕名里
+var subNamePrefixRe = regexp.MustCompile(`^\[\w+\]_\d+_`)
+
 // noteChosenSub remembers which subtitle was picked for a video, for the history entry.
 func noteChosenSub(videoFPath string, candidates []string, chosen subparser.FileInfo) {
-	c := chosenSub{site: chosen.FromWhereSite, name: chosen.Name}
+	c := chosenSub{site: chosen.FromWhereSite, name: subNamePrefixRe.ReplaceAllString(chosen.Name, "")}
 	if c.name == "" {
-		c.name = filepath.Base(chosen.FileFullPath)
+		c.name = subNamePrefixRe.ReplaceAllString(filepath.Base(chosen.FileFullPath), "")
 	}
 	seen := make(map[string]bool)
 	for _, f := range candidates {

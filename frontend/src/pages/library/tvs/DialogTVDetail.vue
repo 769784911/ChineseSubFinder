@@ -134,6 +134,15 @@
                 </q-item-section>
 
                 <q-item-section side>
+                  <btn-dialog-sub-browse
+                    size="md"
+                    round
+                    :path="item.video_f_path"
+                    :is-movie="false"
+                  />
+                </q-item-section>
+
+                <q-item-section side>
                   <btn-dialog-search-subtitle
                     size="md"
                     round
@@ -177,6 +186,7 @@ import eventBus from 'vue3-eventbus';
 import BtnUploadSubtitle from 'pages/library/BtnUploadSubtitle';
 import BtnDialogPreviewVideo from 'pages/library/BtnDialogPreviewVideo';
 import BtnDialogSearchSubtitle from 'pages/library/BtnDialogSearchSubtitle';
+import BtnDialogSubBrowse from 'pages/library/BtnDialogSubBrowse';
 import BtnUploadMultipleForTv from 'pages/library/tvs/BtnUploadMultipleForTv';
 import { doFixSubtitleTimeline } from 'pages/library/use-library';
 import { formModel } from 'pages/settings/use-settings';

@@ -53,6 +53,7 @@
         <q-btn v-else color="grey" size="sm" round flat dense icon="closed_caption" @click.stop title="没有字幕" />
       </div>
 
+      <btn-dialog-sub-browse :path="props.data.video_f_path" is-movie />
       <btn-dialog-search-subtitle :path="props.data.video_f_path" is-movie />
       <q-space />
 
@@ -90,6 +91,7 @@ import PosterImage from 'pages/library/PosterImage';
 import BtnUploadSubtitle from 'pages/library/BtnUploadSubtitle';
 import BtnDialogPreviewVideo from 'pages/library/BtnDialogPreviewVideo';
 import BtnDialogSearchSubtitle from 'pages/library/BtnDialogSearchSubtitle';
+import BtnDialogSubBrowse from 'pages/library/BtnDialogSubBrowse';
 import { formModel } from 'pages/settings/use-settings';
 
 const props = defineProps({

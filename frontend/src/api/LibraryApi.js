@@ -15,6 +15,11 @@ class LibraryApi extends BaseApi {
 
   getImdbId = (data) => this.http('/v1/preview/video_f_path_2_imdb_info', data, 'POST');
 
+  // 接口字幕清单：只搜索不下载；下载由用户逐条点
+  browseSubtitles = (data) => this.http('/v1/subtitles/browse/list', data, 'POST');
+
+  downloadBrowsed = (data) => this.http('/v1/subtitles/browse/download', data, 'POST');
+
   downloadSubtitle = (data) => this.http(`/v1/video/list/add`, data, 'POST');
 
   getMoviePoster = (data) => this.http(`/v1/video/list/movie_poster`, data, 'POST');
