@@ -62,7 +62,7 @@
               </thead>
               <tbody>
                 <tr v-for="s in stats.sites" :key="s.site">
-                  <td>{{ s.site }}</td>
+                  <td>{{ siteLabel(s.site) }}</td>
                   <td class="text-right">{{ s.offered }}</td>
                   <td class="text-right">{{ percent(s.offered, stats.total) }}</td>
                   <td class="text-right">{{ s.chosen }}</td>
@@ -231,6 +231,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import HistoryApi from 'src/api/HistoryApi';
 import EmptyState from 'components/EmptyState';
 import { SystemMessage } from 'src/utils/message';
+import { siteLabel } from 'src/constants/SettingConstants';
 
 const STAT_DAYS = 14;
 
@@ -262,14 +263,14 @@ const columns = [
   { label: '时间', field: 'time', format: formatTime, align: 'left' },
   { label: '结果', field: 'result', name: 'result', align: 'left' },
   { label: '视频', field: 'title', name: 'title', align: 'left' },
-  { label: '字幕源', field: 'site', align: 'left' },
+  { label: '字幕源', field: 'site', align: 'left', format: (v) => siteLabel(v) },
   { label: '字幕 / 错误', field: 'sub_name', name: 'detail', align: 'left' },
 ];
 
 const resultOptions = [{ value: '', label: '全部' }, ...RESULTS];
 const siteOptions = computed(() => [
   { value: '', label: '全部' },
-  ...(stats.value?.sites ?? []).filter((s) => s.chosen > 0).map((s) => ({ value: s.site, label: s.site })),
+  ...(stats.value?.sites ?? []).filter((s) => s.chosen > 0).map((s) => ({ value: s.site, label: siteLabel(s.site) })),
 ]);
 const hasFilter = computed(() => Object.values(filter).some((v) => !!v));
 

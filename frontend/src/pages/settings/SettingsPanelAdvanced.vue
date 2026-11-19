@@ -79,7 +79,10 @@
           <q-list dense bordered separator class="settings-field rounded-borders">
             <q-item v-for="(site, i) in form.sub_priority.site_order" :key="site">
               <q-item-section avatar class="text-grey">{{ i + 1 }}</q-item-section>
-              <q-item-section class="text-black">{{ site }}</q-item-section>
+              <q-item-section class="text-black">
+                {{ siteLabel(site) }}
+                <span class="text-grey-7 text-caption q-ml-xs">{{ site }}</span>
+              </q-item-section>
               <q-item-section side>
                 <div class="row no-wrap">
                   <q-btn
@@ -467,6 +470,7 @@ import {
   SUB_TYPE_PRIORITY_NAME_MAP,
   PROXY_TYPE_NAME_MAP,
   SUB_NAME_VIDEO,
+  siteLabel,
 } from 'src/constants/SettingConstants';
 import { formModel } from 'pages/settings/use-settings';
 import { toRefs } from '@vueuse/core';

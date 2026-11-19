@@ -58,3 +58,18 @@ export const VIDEO_TYPE_NAME_MAP = {
   [VIDEO_TYPE_MOVIE]: '电影',
   [VIDEO_TYPE_TV]: '电视剧',
 };
+
+// 字幕源显示名：站点标识会出现在任务历史、候选字幕、站点顺序里，用中文更好认。
+export const SITE_NAME_MAP = {
+  xunlei_search: '迅雷搜索',
+  xunlei: '迅雷哈希',
+  shooter: '射手',
+  assrt: 'ASSRT',
+  subhd: 'SubHD',
+  zimuku: '字幕库',
+  a4k: 'A4K',
+  subtitle_best: 'SubtitleBest',
+  csf: 'CSF',
+};
+
+export const siteLabel = (site) => SITE_NAME_MAP[site] ?? site ?? '未知来源';

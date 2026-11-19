@@ -56,7 +56,7 @@
             <q-item-section>
               <q-item-label class="candidate-name">{{ item.name }}</q-item-label>
               <q-item-label class="row q-gutter-xs q-mt-xs">
-                <q-badge color="primary" outline>{{ item.site || '未知来源' }}</q-badge>
+                <q-badge color="primary" outline>{{ siteLabel(item.site) }}</q-badge>
                 <q-badge :color="item.is_chinese ? 'teal-7' : 'grey-7'">{{ item.language }}</q-badge>
                 <q-badge color="grey-7" outline>{{ item.ext.replace('.', '').toUpperCase() }}</q-badge>
                 <q-badge
@@ -111,7 +111,7 @@ import eventBus from 'vue3-eventbus';
 import LibraryApi from 'src/api/LibraryApi';
 import EmptyState from 'components/EmptyState';
 import { SystemMessage } from 'src/utils/message';
-import { VIDEO_TYPE_MOVIE, VIDEO_TYPE_TV } from 'src/constants/SettingConstants';
+import { VIDEO_TYPE_MOVIE, VIDEO_TYPE_TV, siteLabel } from 'src/constants/SettingConstants';
 
 const props = defineProps({
   path: String,
