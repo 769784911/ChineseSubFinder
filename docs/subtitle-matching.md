@@ -10,7 +10,7 @@
 字节算 sha1，然后请求 `http://sub.xmp.sandai.net:8000/subxl/{cid}.json`。
 这个接口的本质是「**有没有人上传过同一份文件**」——只有同一版蓝光原盘/同一条流才会命中。
 
-实测任务是这么挂掉的（`/config/Logs/Once-006fba...log`）：
+实测任务是这么挂掉的（`/config/Logs/Once-006fba...log`，改造前）：
 
 ```
 Queue 1 xunlei  oneMovieDlSubInOneSite cid is empty
@@ -24,22 +24,37 @@ Queue 1 shooter  oneMovieDlSubInOneSite video file is too small
 而你实测能搜到的 `https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=SONE-499` 是**另一个接口**
 （迅雷影音的名字搜索），项目里从来没调用过。
 
-## 二、改法一：迅雷加「按名字搜」，番号优先
+## 二、改法一：新增一个独立字幕源 `xunlei_search`
 
-新增 `pkg/logic/sub_supplier/xunlei/search_by_name.go`，调用 oracle 接口；
-`pkg/sub_keyword` 负责把视频翻译成关键词，顺序是：
+迅雷那两个接口的行为差得太远，塞在一个源里既看不清也没法单独排序，所以拆成两个源：
 
-1. **番号**：`SONE-499`、`FC2-1150001`、`SIVR-063-CD1` → `SIVR-063`（去掉 CD1/CD2 分段后缀）
-2. **标题 + 年份**：`奥德赛 2026`（实测比裸标题多得多：裸「奥德赛」0 条，「奥德赛 2026」58 条）
-3. **清洗后的文件名**：去掉分辨率、编码、音轨、站点标签后剩下的部分
+| 源名 | 接口 | 说明 |
+|---|---|---|
+| `xunlei` | `subxl/{cid}.json` | 哈希匹配，只有别人上传过同一份文件才命中；strm / 小文件直接跳过（不再报错） |
+| **`xunlei_search`（新增）** | `oracle/subtitle?name=` | 按名字模糊搜索，番号 / 剧名 SxxExx 都能命中，带字幕对应影片时长 |
+
+`xunlei_search` 是独立实现（`pkg/logic/sub_supplier/xunlei_search`），
+客户端在 `pkg/xunlei_oracle`，注册方式和 assrt 一样，所以：
+
+- 会出现在「字幕源可用性检测」和任务历史的站点列里
+- 在「进阶配置 → 站点顺序」里可以单独调优先级，**默认排第一**
+  （老配置里没有这个站点时，`SubPriority.Check()` 也会把它补到最前面）
+- 字幕命名格式里站点段是 `xunlei_search`，例如 `AAA.chinese(简英,xunlei_search).ass`
+
+关键词由 `pkg/sub_keyword` 生成：番号 → 标题+年份 → 清洗后的文件名。
+
+| 输入 | 关键词 |
+|---|---|
+| `SIVR-063-CD1.strm` | `SIVR-063` |
+| `FC2-5007842-2.strm` | `FC2-5007842` |
+| `SONE499.strm` | `SONE-499` |
+| `Odyssey.2026.2160p.WEB-DL.H.265-FLUX.mkv` | `Odyssey 2026 ...` |
 
 连续剧是 `剧名 SxxExx` + 清洗后的文件名。
 
-合并策略：哈希结果（如果有）优先，名字搜索补充，按文件名去重，一个视频最多下 6 份候选
-（够排序，又不会一次打几十个下载）。`.strm` 直接跳过哈希那一步。
+一个视频最多下 6 份候选（每个关键词最多 4 条，中文优先），因为后面的时长排序需要多个候选才有意义。
+关键词提取有单测（`pkg/sub_keyword/keyword_test.go`），接口有联网单测（`pkg/xunlei_oracle/oracle_test.go`）。
 
-关键词提取有单测（`pkg/sub_keyword/keyword_test.go`），覆盖 `SONE499` / `SIVR-063-CD1` /
-`FC2-5007842-2` / 中文片名 / 动漫发布组文件名。
 
 ## 三、改法二：用时长选字幕（strm 的关键）
 
@@ -88,7 +103,21 @@ nfo 才是最稳的来源——这也解释了为什么刮削过的库效果最�
 - 每个候选显示时长差（`+2s` / `-1m30s`），颜色分级；排序也按时长差
 - 「外部网站」标签的搜索关键词也会带上番号
 
-## 六、还没做的
+## 六、验证
+
+端到端（本机 amd64 镜像 + 真实 `.strm`）：
+
+```
+xunlei_search Check Alive = true
+Alive Supplier: xunlei_search          ← 站点顺序里排第一
+Queue 1 xunlei_search .../SONE-499.strm
+xunlei_search search by name: SONE-499 -> 20 results
+xunlei skip .strm, hash is not computable   ← 老源不再报错
+下 4 份候选 → 存 SONE-499.zh.srt（119.5 分钟，nfo 119 分钟，差 28 秒）
+任务历史 site = xunlei_search
+```
+
+## 七、还没做的
 
 - **取消正在跑的下载**：需要给下载器加 context 取消链，改动面比这次大，留着。
 - **VR 类番号**：`SIVR-063`、`IPVR-175` 这类在迅雷上确实没有字幕（实测 0 条），

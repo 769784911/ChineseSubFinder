@@ -11,6 +11,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/assrt"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/shooter"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/xunlei"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/xunlei_search"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/notify_center"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
@@ -66,6 +67,8 @@ func (p *PreDownloadProcess) Init() *PreDownloadProcess {
 
 		p.SubSupplierHub = subSupplier.NewSubSupplierHub(
 			//zimuku.NewSupplier(p.fileDownloader),
+			// 迅雷按名字搜，覆盖面远比哈希接口大，排在最前
+			xunlei_search.NewSupplier(p.fileDownloader),
 			xunlei.NewSupplier(p.fileDownloader),
 			shooter.NewSupplier(p.fileDownloader),
 			// a4k.net has been a parked domain since late 2023, so it is left out

@@ -103,6 +103,8 @@ func IsOldVersionSubPrefixName(subFileName string) (bool, string, string) {
 		site = common.SubSiteShooter
 	case common.SubSiteXunLei:
 		site = common.SubSiteXunLei
+	case common.SubSiteXunLeiSearch:
+		site = common.SubSiteXunLeiSearch
 	default:
 		secondOk = false
 	}

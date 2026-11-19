@@ -19,6 +19,8 @@ const (
 	SubSiteSubHd            = "subhd"
 	SubSiteShooter          = "shooter"
 	SubSiteXunLei           = "xunlei"
+	// SubSiteXunLeiSearch 迅雷影音的字幕搜索源（按名字搜，和上面的哈希源是两个源）
+	SubSiteXunLeiSearch     = "xunlei_search"
 	SubSiteAssrt            = "assrt"
 	SubSiteA4K              = "a4k"
 	SubSiteSubtitleBest     = "subtitle_best"

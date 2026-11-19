@@ -1,4 +1,4 @@
-package xunlei
+package xunlei_oracle
 
 import (
 	"strings"
@@ -6,23 +6,19 @@ import (
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/unit_test_helper"
-	"github.com/sirupsen/logrus"
 )
 
-// 名字搜索接口是这次改造的核心：它不走文件哈希，strm 影片也能用。
-// 需要联网，CSF_TEST_NETWORK=1 才跑。
-func TestSearchByName(t *testing.T) {
+// 需要联网，CSF_TEST_NETWORK=1 才跑
+func TestSearch(t *testing.T) {
 	unit_test_helper.NeedNetwork(t)
 	settings.SetConfigRootPath(t.TempDir())
 
-	s := &Supplier{log: logrus.New(), isAlive: true}
-
-	items, err := s.SearchByName("SONE-499")
+	items, err := Search("SONE-499")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items) == 0 {
-		t.Fatal("SONE-499 should have results, empty means the endpoint or parsing changed")
+		t.Fatal("SONE-499 should have results; empty means the endpoint or the JSON parsing changed")
 	}
 	found := false
 	for _, it := range items {
@@ -37,12 +33,17 @@ func TestSearchByName(t *testing.T) {
 		t.Fatalf("no item name contains SONE-499: %+v", items[0])
 	}
 
-	// 没有这个词的时候应该是空列表而不是错误
-	items, err = s.SearchByName("ZZZZ-NOT-EXIST-9999")
+	// 搜不到时应该是空列表而不是错误
+	items, err = Search("ZZZZ-NOT-EXIST-9999")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items) != 0 {
 		t.Fatalf("expected no results, got %d", len(items))
+	}
+
+	// 空关键词直接返回空
+	if items, err = Search("  "); err != nil || len(items) != 0 {
+		t.Fatalf("empty keyword: %v %d", err, len(items))
 	}
 }

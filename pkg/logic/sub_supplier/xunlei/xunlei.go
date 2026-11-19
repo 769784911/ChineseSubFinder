@@ -12,7 +12,6 @@ import (
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg"
 
-	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/series"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/supplier"
@@ -22,7 +21,6 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/file_downloader"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/notify_center"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
-	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_keyword"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 	"github.com/sirupsen/logrus"
 )
@@ -54,19 +52,13 @@ func (s *Supplier) CheckAlive() (bool, int64) {
 	// 计算当前时间
 	startT := time.Now()
 	jsonList, err := s.getSubInfos(checkFileName, checkCID)
-	if err == nil && len(jsonList.Sublist) > 0 {
-		s.isAlive = true
-		return true, time.Since(startT).Milliseconds()
-	}
 	if err != nil {
-		s.log.Warningln(s.GetSupplierName(), "CheckAlive hash api:", err)
+		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "Error", err)
+		s.isAlive = false
+		return false, 0
 	}
-
-	// 哈希接口挂了不代表站点不可用：真正干活的是名字搜索接口，用它再确认一次，
-	// 否则这里一失败整个字幕源就被判定为不可用，搜索逻辑再对也没机会执行。
-	items, errName := s.SearchByName(checkSearchKeyword)
-	if errName != nil || len(items) < 1 {
-		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "name search also failed:", errName)
+	if len(jsonList.Sublist) < 1 {
+		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "Sublist < 1")
 		s.isAlive = false
 		return false, 0
 	}
@@ -99,14 +91,7 @@ func (s *Supplier) GetSupplierName() string {
 }
 
 func (s *Supplier) GetSubListFromFile4Movie(filePath string) ([]supplier.SubInfo, error) {
-	// 关键词来自 nfo（标题/年份），拿不到就退回文件名
-	keywords := make([]string, 0)
-	if nfo, err := decode.GetVideoNfoInfo4Movie(filePath); err == nil {
-		keywords = sub_keyword.ForMovie(filePath, nfo)
-	} else {
-		keywords = sub_keyword.ForMovie(filePath, types.VideoNfoInfo{})
-	}
-	return s.getSubListFromFile(filePath, keywords)
+	return s.getSubListFromFile(filePath)
 }
 
 func (s *Supplier) GetSubListFromFile4Series(seriesInfo *series.SeriesInfo) ([]supplier.SubInfo, error) {
@@ -117,7 +102,7 @@ func (s *Supplier) GetSubListFromFile4Anime(seriesInfo *series.SeriesInfo) ([]su
 	return s.downloadSub4Series(seriesInfo)
 }
 
-func (s *Supplier) getSubListFromFile(filePath string, keywords []string) ([]supplier.SubInfo, error) {
+func (s *Supplier) getSubListFromFile(filePath string) ([]supplier.SubInfo, error) {
 
 	defer func() {
 		s.log.Debugln(s.GetSupplierName(), filePath, "End...")
@@ -141,42 +126,18 @@ func (s *Supplier) getSubListFromFile(filePath string, keywords []string) ([]sup
 		}
 	}
 
-	outSubList := make([]supplier.SubInfo, 0)
-
-	// ---------------- 1. 按文件哈希（cid）查，命中的都是同源文件，最准 ----------------
-	// .strm 只有一百多字节，算不出 cid，而且它指向的远端文件也不是本地的，直接跳过
-	if strings.EqualFold(filepath.Ext(filePath), common.VideoExtStrm) == false {
-		hashSubs, hashErr := s.getSubListByCid(filePath)
-		if hashErr != nil {
-			s.log.Infoln(s.GetSupplierName(), "hash search skipped:", hashErr)
-		}
-		outSubList = append(outSubList, hashSubs...)
-	}
-
-	// ---------------- 2. 按名字搜，这才是主力 ----------------
-	nameSubs, nameErr := s.getSubListFromFileByName(filePath, keywords)
-	if nameErr != nil {
-		s.log.Warningln(s.GetSupplierName(), "name search failed:", filePath, nameErr)
-	}
-	// 同一个字幕文件可能两个来源都命中，按 URL 指纹去重，哈希结果优先保留。
-	// 注意不能按 Name 去重：同一站点的候选字幕 Name 都是视频文件名，会被全部合并成一条。
-	exists := make(map[string]bool, len(outSubList))
-	for _, one := range outSubList {
-		exists[one.GetUID()] = true
-	}
-	for _, one := range nameSubs {
-		uid := one.GetUID()
-		if uid == "" || exists[uid] {
-			continue
-		}
-		exists[uid] = true
-		outSubList = append(outSubList, one)
-	}
-
-	if len(outSubList) < 1 {
+	// .strm 是播放列表，只有一两百字节，算不出 cid（getCid 要求 >= 60KB）。
+	// 这类片源交给 xunlei_search 源按名字搜，这里直接跳过，不当成错误。
+	if strings.EqualFold(filepath.Ext(filePath), common.VideoExtStrm) {
+		s.log.Debugln(s.GetSupplierName(), "skip .strm, hash is not computable:", filePath)
 		return nil, nil
 	}
-	return outSubList, nil
+	if fi, err := os.Stat(filePath); err == nil && fi.Size() < 0xF000 {
+		s.log.Debugln(s.GetSupplierName(), "skip small file, hash is not computable:", filePath, fi.Size())
+		return nil, nil
+	}
+
+	return s.getSubListByCid(filePath)
 }
 
 // getSubListByCid 走迅雷的哈希接口：只有别人上传过同一份文件才有结果。
@@ -308,13 +269,7 @@ func (s *Supplier) downloadSub4Series(seriesInfo *series.SeriesInfo) ([]supplier
 	for _, episodeInfo := range seriesInfo.NeedDlEpsKeyList {
 
 		index++
-		keywords := make([]string, 0)
-		if nfo, err := decode.GetVideoNfoInfo4OneSeriesEpisode(episodeInfo.FileFullPath); err == nil {
-			keywords = sub_keyword.ForEpisode(episodeInfo.FileFullPath, nfo, episodeInfo.Season, episodeInfo.Episode)
-		} else {
-			keywords = sub_keyword.ForEpisode(episodeInfo.FileFullPath, types.VideoNfoInfo{}, episodeInfo.Season, episodeInfo.Episode)
-		}
-		one, err := s.getSubListFromFile(episodeInfo.FileFullPath, keywords)
+		one, err := s.getSubListFromFile(episodeInfo.FileFullPath)
 		if err != nil {
 			s.log.Errorln(s.GetSupplierName(), "getSubListFromFile", episodeInfo.Season, episodeInfo.Episode,
 				episodeInfo.FileFullPath)
@@ -354,6 +309,4 @@ type SublistSliceXunLei struct {
 const (
 	checkFileName = "CheckFileName"
 	checkCID      = "FB4E2AFF106112136DFC5ACC7339EB29D1EC0CF8"
-	// 名字搜索接口的存活探测词：挑一个有稳定结果的片子，避免用番号（很多番号本来就没字幕）
-	checkSearchKeyword = "Interstellar 2014"
 )

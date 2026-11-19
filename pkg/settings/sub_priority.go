@@ -1,5 +1,7 @@
 package settings
 
+import "github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
+
 // SubPriority decides which downloaded subtitle is kept when several fit.
 type SubPriority struct {
 	SiteOrder     []string `json:"site_order"`     // subtitle sites, most preferred first
@@ -15,7 +17,7 @@ const (
 )
 
 // DefaultSiteOrder is the order used before this setting existed, minus dead sites.
-var DefaultSiteOrder = []string{"assrt", "shooter", "xunlei"}
+var DefaultSiteOrder = []string{"xunlei_search", "assrt", "shooter", "xunlei"}
 
 func NewSubPriority() *SubPriority {
 	on := true
@@ -34,9 +36,15 @@ func (p *SubPriority) Check() {
 	for _, s := range DefaultSiteOrder {
 		known[s] = true
 	}
+	// 老配置里没有 xunlei_search，它比哈希接口有用得多，这种情况默认放到最前面。
+	// 用户手动调整过顺序（列表里有）就不再干预。
+	hadSearchSite := false
 	seen := map[string]bool{}
 	order := make([]string, 0, len(DefaultSiteOrder))
 	for _, s := range p.SiteOrder {
+		if s == common.SubSiteXunLeiSearch {
+			hadSearchSite = true
+		}
 		if known[s] && !seen[s] {
 			order = append(order, s)
 			seen[s] = true
@@ -46,6 +54,15 @@ func (p *SubPriority) Check() {
 		if !seen[s] {
 			order = append(order, s)
 		}
+	}
+	if hadSearchSite == false {
+		for i, s := range order {
+			if s == common.SubSiteXunLeiSearch {
+				order = append(order[:i], order[i+1:]...)
+				break
+			}
+		}
+		order = append([]string{common.SubSiteXunLeiSearch}, order...)
 	}
 	p.SiteOrder = order
 	if p.Language != SubLangChs && p.Language != SubLangCht {

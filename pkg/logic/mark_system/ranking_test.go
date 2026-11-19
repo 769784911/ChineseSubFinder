@@ -112,15 +112,23 @@ func TestLangTier(t *testing.T) {
 }
 
 func TestSubPriorityCheck(t *testing.T) {
+	// 配置里给的已知站点保留原顺序，未知站点（a4k）丢掉，缺的按默认顺序补在后面；
+	// 老配置里没有 xunlei_search 时，它被放到最前面
 	p := &settings.SubPriority{SiteOrder: []string{"xunlei", "a4k", "xunlei"}}
 	p.Check()
-	want := []string{"xunlei", "assrt", "shooter"}
+	want := []string{"xunlei_search", "xunlei", "assrt", "shooter"}
+	if len(p.SiteOrder) != len(want) {
+		t.Fatalf("order %v, want %v", p.SiteOrder, want)
+	}
 	for i := range want {
 		if p.SiteOrder[i] != want[i] {
-			t.Fatalf("order %v", p.SiteOrder)
+			t.Fatalf("order %v, want %v", p.SiteOrder, want)
 		}
 	}
 	if p.Language != settings.SubLangBilingual || p.MatchRelease == nil || !*p.MatchRelease {
 		t.Fatalf("defaults %+v", p)
+	}
+	if p.DurationMatch == nil || !*p.DurationMatch {
+		t.Fatalf("duration match should default to on")
 	}
 }

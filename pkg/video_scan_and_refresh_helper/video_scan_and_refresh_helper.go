@@ -27,6 +27,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_parser/srt"
 	subSupplier "github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/xunlei"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/sub_supplier/xunlei_search"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/internal/dao"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/decode"
@@ -63,6 +64,7 @@ type VideoScanAndRefreshHelper struct {
 func NewVideoScanAndRefreshHelper(inSubFormatter ifaces.ISubFormatter, fileDownloader *file_downloader.FileDownloader, downloadQueue *task_queue.TaskQueue) *VideoScanAndRefreshHelper {
 	v := VideoScanAndRefreshHelper{log: fileDownloader.Log, downloadQueue: downloadQueue,
 		subSupplierHub: subSupplier.NewSubSupplierHub(
+			xunlei_search.NewSupplier(fileDownloader),
 			xunlei.NewSupplier(fileDownloader),
 		),
 		fileDownloader: fileDownloader,
