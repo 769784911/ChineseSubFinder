@@ -59,6 +59,13 @@
                 <q-badge color="primary" outline>{{ item.site || '未知来源' }}</q-badge>
                 <q-badge :color="item.is_chinese ? 'teal-7' : 'grey-7'">{{ item.language }}</q-badge>
                 <q-badge color="grey-7" outline>{{ item.ext.replace('.', '').toUpperCase() }}</q-badge>
+                <q-badge
+                  v-if="item.has_delta"
+                  :color="deltaColor(item.delta_ms)"
+                  :title="`字幕时长 ${fmtDuration(item.duration)}，与视频时长相差 ${fmtDelta(item.delta_ms)}`"
+                >
+                  <q-icon name="schedule" size="12px" class="q-mr-xs" />{{ fmtDelta(item.delta_ms) }}
+                </q-badge>
                 <q-badge v-if="item.best" color="positive" title="自动下载时程序会选择这一个">
                   <q-icon name="thumb_up" size="12px" class="q-mr-xs" />程序推荐
                 </q-badge>
@@ -124,6 +131,29 @@ let timer = null;
 // the backend keeps one search; it only concerns this dialog when it is for this video
 const isMine = computed(() => state.value?.video_f_path === props.path);
 const fileName = (path) => path?.split(/\/|\\/).pop();
+
+// 时长差是判断「这份字幕是不是给这部片子做的」最直接的依据，尤其 strm 库没有文件哈希可用
+const fmtDelta = (ms) => {
+  const sign = ms < 0 ? '-' : '+';
+  const abs = Math.abs(ms);
+  if (abs < 1000) return `${sign}${abs}ms`;
+  const s = Math.round(abs / 1000);
+  if (s < 60) return `${sign}${s}s`;
+  return `${sign}${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
+};
+const fmtDuration = (ms) => {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+const deltaColor = (ms) => {
+  const abs = Math.abs(ms);
+  if (abs <= 3000) return 'positive';
+  if (abs <= 30000) return 'teal-7';
+  return 'orange-9';
+};
 
 const stopPolling = () => {
   clearInterval(timer);

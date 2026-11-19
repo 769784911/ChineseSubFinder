@@ -6,6 +6,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/subparser"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 	"github.com/sirupsen/logrus"
 )
 
@@ -39,7 +40,7 @@ func (m MarkingSystem) SelectOneSubFile(videoPath string, organizeSubFiles []str
 	for _, infos := range m.parseSubFileInfo(organizeSubFiles) {
 		all = append(all, infos...)
 	}
-	return pickBest(all, videoPath, subTypePriority, prio)
+	return pickBest(all, videoPath, subTypePriority, prio, video_duration.Of(videoPath))
 }
 
 // SelectEachSiteTop1SubFile 每个网站最优的文件
@@ -47,8 +48,9 @@ func (m MarkingSystem) SelectEachSiteTop1SubFile(videoPath string, organizeSubFi
 	subTypePriority, prio := currentPrefs()
 	var outSiteName = make([]string, 0)
 	var outSubParserFileInfos = make([]subparser.FileInfo, 0)
+	videoMs := video_duration.Of(videoPath)
 	for siteName, infos := range m.parseSubFileInfo(organizeSubFiles) {
-		if best := pickBest(infos, videoPath, subTypePriority, prio); best != nil {
+		if best := pickBest(infos, videoPath, subTypePriority, prio, videoMs); best != nil {
 			outSiteName = append(outSiteName, siteName)
 			outSubParserFileInfos = append(outSubParserFileInfos, *best)
 		}

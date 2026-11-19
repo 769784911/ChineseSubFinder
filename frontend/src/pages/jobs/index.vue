@@ -123,6 +123,16 @@
             </template>
             <job-detail-btn-dialog :data="row" />
             <job-log-btn-dialog :data="row" />
+            <q-btn
+              flat
+              dense
+              round
+              size="sm"
+              color="negative"
+              icon="delete_outline"
+              title="从队列删除这个任务"
+              @click="remove(row)"
+            />
           </q-td>
         </template>
 
@@ -363,6 +373,24 @@ const batchUpdateStatus = async () => {
       SystemMessage.success('成功修改任务状态');
     }
 
+    refresh();
+  });
+};
+
+const remove = async (job) => {
+  $q.dialog({
+    title: '删除任务',
+    message: `从队列里删除「${job.title || job.video_f_path}」？已下载的字幕文件不会被删除。`,
+    cancel: true,
+    persistent: true,
+    focus: 'none',
+  }).onOk(async () => {
+    const [res, err] = await JobApi.remove(job.id);
+    if (err !== null || res.message !== 'ok') {
+      SystemMessage.error(err?.message ?? res.message);
+    } else {
+      SystemMessage.success(res.data || '已删除', { timeout: res.data ? 4000 : 2000 });
+    }
     refresh();
   });
 };

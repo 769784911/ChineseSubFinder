@@ -7,10 +7,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg"
 
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/series"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/supplier"
@@ -20,6 +22,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/file_downloader"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/notify_center"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_keyword"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 	"github.com/sirupsen/logrus"
 )
@@ -91,7 +94,14 @@ func (s *Supplier) GetSupplierName() string {
 }
 
 func (s *Supplier) GetSubListFromFile4Movie(filePath string) ([]supplier.SubInfo, error) {
-	return s.getSubListFromFile(filePath)
+	// 关键词来自 nfo（标题/年份），拿不到就退回文件名
+	keywords := make([]string, 0)
+	if nfo, err := decode.GetVideoNfoInfo4Movie(filePath); err == nil {
+		keywords = sub_keyword.ForMovie(filePath, nfo)
+	} else {
+		keywords = sub_keyword.ForMovie(filePath, types.VideoNfoInfo{})
+	}
+	return s.getSubListFromFile(filePath, keywords)
 }
 
 func (s *Supplier) GetSubListFromFile4Series(seriesInfo *series.SeriesInfo) ([]supplier.SubInfo, error) {
@@ -102,7 +112,7 @@ func (s *Supplier) GetSubListFromFile4Anime(seriesInfo *series.SeriesInfo) ([]su
 	return s.downloadSub4Series(seriesInfo)
 }
 
-func (s *Supplier) getSubListFromFile(filePath string) ([]supplier.SubInfo, error) {
+func (s *Supplier) getSubListFromFile(filePath string, keywords []string) ([]supplier.SubInfo, error) {
 
 	defer func() {
 		s.log.Debugln(s.GetSupplierName(), filePath, "End...")
@@ -126,19 +136,59 @@ func (s *Supplier) getSubListFromFile(filePath string) ([]supplier.SubInfo, erro
 		}
 	}
 
+	outSubList := make([]supplier.SubInfo, 0)
+
+	// ---------------- 1. 按文件哈希（cid）查，命中的都是同源文件，最准 ----------------
+	// .strm 只有一百多字节，算不出 cid，而且它指向的远端文件也不是本地的，直接跳过
+	if strings.EqualFold(filepath.Ext(filePath), common.VideoExtStrm) == false {
+		hashSubs, hashErr := s.getSubListByCid(filePath)
+		if hashErr != nil {
+			s.log.Infoln(s.GetSupplierName(), "hash search skipped:", hashErr)
+		}
+		outSubList = append(outSubList, hashSubs...)
+	}
+
+	// ---------------- 2. 按名字搜，这才是主力 ----------------
+	nameSubs, nameErr := s.getSubListFromFileByName(filePath, keywords)
+	if nameErr != nil {
+		s.log.Warningln(s.GetSupplierName(), "name search failed:", filePath, nameErr)
+	}
+	// 同一个字幕文件可能两个来源都命中，按文件名去重，哈希结果优先保留
+	exists := make(map[string]bool, len(outSubList))
+	for _, one := range outSubList {
+		exists[one.Name] = true
+	}
+	for _, one := range nameSubs {
+		if exists[one.Name] {
+			continue
+		}
+		exists[one.Name] = true
+		outSubList = append(outSubList, one)
+	}
+
+	if len(outSubList) < 1 {
+		return nil, nil
+	}
+	return outSubList, nil
+}
+
+// getSubListByCid 走迅雷的哈希接口：只有别人上传过同一份文件才有结果。
+func (s *Supplier) getSubListByCid(filePath string) ([]supplier.SubInfo, error) {
+
 	cid, err := s.getCid(filePath)
-	var jsonList SublistSliceXunLei
-	var tmpXunLeiSubListChinese = make([]SublistXunLei, 0)
-	var outSubList []supplier.SubInfo
+	if err != nil {
+		return nil, err
+	}
 	if len(cid) == 0 {
 		return nil, common.XunLeiCIdIsEmpty
 	}
 
-	jsonList, err = s.getSubInfos(filePath, cid)
+	jsonList, err := s.getSubInfos(filePath, cid)
 	if err != nil {
 		return nil, err
 	}
 
+	var tmpXunLeiSubListChinese = make([]SublistXunLei, 0)
 	// 剔除空的
 	for _, v := range jsonList.Sublist {
 		if len(v.Scid) > 0 && v.Scid != "" {
@@ -167,6 +217,7 @@ func (s *Supplier) getSubListFromFile(filePath string) ([]supplier.SubInfo, erro
 
 	videoFileName := filepath.Base(filePath)
 	// 再开始下载字幕
+	outSubList := make([]supplier.SubInfo, 0, len(tmpXunLeiSubListChinese))
 	for i, v := range tmpXunLeiSubListChinese {
 
 		// 解析 xunlei 列表中的这个字幕类型转换到内部的字幕类型
@@ -250,7 +301,13 @@ func (s *Supplier) downloadSub4Series(seriesInfo *series.SeriesInfo) ([]supplier
 	for _, episodeInfo := range seriesInfo.NeedDlEpsKeyList {
 
 		index++
-		one, err := s.getSubListFromFile(episodeInfo.FileFullPath)
+		keywords := make([]string, 0)
+		if nfo, err := decode.GetVideoNfoInfo4OneSeriesEpisode(episodeInfo.FileFullPath); err == nil {
+			keywords = sub_keyword.ForEpisode(episodeInfo.FileFullPath, nfo, episodeInfo.Season, episodeInfo.Episode)
+		} else {
+			keywords = sub_keyword.ForEpisode(episodeInfo.FileFullPath, types.VideoNfoInfo{}, episodeInfo.Season, episodeInfo.Episode)
+		}
+		one, err := s.getSubListFromFile(episodeInfo.FileFullPath, keywords)
 		if err != nil {
 			s.log.Errorln(s.GetSupplierName(), "getSubListFromFile", episodeInfo.Season, episodeInfo.Episode,
 				episodeInfo.FileFullPath)

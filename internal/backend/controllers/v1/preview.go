@@ -15,6 +15,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/preview_queue"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_keyword"
 	backend2 "github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/backend"
 	"github.com/gin-gonic/gin"
 )
@@ -194,6 +195,10 @@ func (cb *ControllerBase) PreviewSearchOtherWeb(c *gin.Context) {
 	strYear := fmt.Sprintf("%d", year.Year())
 	// 返回多种关键词
 	searchOtherWebReply.KeyWords = make([]string, 0)
+	// 番号优先：JAV / 番剧这类片名没有意义，靠番号才搜得到
+	if code := sub_keyword.Code(searchOtherWeb.VideoFPath); code != "" {
+		searchOtherWebReply.KeyWords = append(searchOtherWebReply.KeyWords, code)
+	}
 	// imdb id
 	searchOtherWebReply.KeyWords = append(searchOtherWebReply.KeyWords, mixMediaInfo.ImdbId)
 

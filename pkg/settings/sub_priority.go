@@ -2,9 +2,10 @@ package settings
 
 // SubPriority decides which downloaded subtitle is kept when several fit.
 type SubPriority struct {
-	SiteOrder    []string `json:"site_order"`    // subtitle sites, most preferred first
-	Language     string   `json:"language"`      // "bilingual" (default), "chs" or "cht"
-	MatchRelease *bool    `json:"match_release"` // prefer subs whose name matches the video's release tags; nil = true
+	SiteOrder     []string `json:"site_order"`     // subtitle sites, most preferred first
+	Language      string   `json:"language"`       // "bilingual" (default), "chs" or "cht"
+	MatchRelease  *bool    `json:"match_release"`  // prefer subs whose name matches the video's release tags; nil = true
+	DurationMatch *bool    `json:"duration_match"` // prefer subs whose length matches the video; nil = true
 }
 
 const (
@@ -18,7 +19,12 @@ var DefaultSiteOrder = []string{"assrt", "shooter", "xunlei"}
 
 func NewSubPriority() *SubPriority {
 	on := true
-	return &SubPriority{SiteOrder: append([]string{}, DefaultSiteOrder...), Language: SubLangBilingual, MatchRelease: &on}
+	return &SubPriority{
+		SiteOrder:     append([]string{}, DefaultSiteOrder...),
+		Language:      SubLangBilingual,
+		MatchRelease:  &on,
+		DurationMatch: &on,
+	}
 }
 
 // Check fills defaults for configs saved before this setting existed and keeps the site
@@ -48,5 +54,9 @@ func (p *SubPriority) Check() {
 	if p.MatchRelease == nil {
 		on := true
 		p.MatchRelease = &on
+	}
+	if p.DurationMatch == nil {
+		on := true
+		p.DurationMatch = &on
 	}
 }

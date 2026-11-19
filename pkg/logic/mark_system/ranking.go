@@ -9,18 +9,22 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/language"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/subparser"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 )
 
 // Subtitles are compared in this order, each step only breaking ties of the one before:
-//  1. release match: how many release tags (group, web source, source type, resolution)
+//  1. duration: how close the subtitle's last line is to the video's length. This is the only
+//     signal that works without a file hash (strm 媒体库、网盘挂载), and the only one that
+//     rejects a subtitle for a different cut/film. Skipped when either side is unknown.
+//  2. release match: how many release tags (group, web source, source type, resolution)
 //     the subtitle name shares with the video name; a matching release is what keeps the
 //     timing in sync. Skipped when the setting is off or the video name has no tags.
-//  2. language: the preferred one of bilingual / simplified / traditional.
-//  3. format: the "字幕格式下载优先级" setting (srt or ass), if set.
-//  4. site: position in the configured site order.
+//  3. language: the preferred one of bilingual / simplified / traditional.
+//  4. format: the "字幕格式下载优先级" setting (srt or ass), if set.
+//  5. site: position in the configured site order.
 // Non-Chinese subtitles are never picked.
 
-type rankKey [4]int
+type rankKey [5]int
 
 func (a rankKey) better(b rankKey) bool {
 	for i := range a {
@@ -32,8 +36,9 @@ func (a rankKey) better(b rankKey) bool {
 }
 
 // pickBest returns the highest-ranked Chinese subtitle, or nil.
-func pickBest(infos []subparser.FileInfo, videoPath string, subTypePriority int, prio *settings.SubPriority) *subparser.FileInfo {
+func pickBest(infos []subparser.FileInfo, videoPath string, subTypePriority int, prio *settings.SubPriority, videoMs int64) *subparser.FileInfo {
 	videoTags := releaseTags(filepath.Base(videoPath))
+	useDuration := prio.DurationMatch == nil || *prio.DurationMatch
 	var best *subparser.FileInfo
 	var bestKey rankKey
 	for i := range infos {
@@ -41,15 +46,60 @@ func pickBest(infos []subparser.FileInfo, videoPath string, subTypePriority int,
 		if lt == 0 {
 			continue
 		}
-		key := rankKey{0, lt, formatScore(infos[i].Ext, subTypePriority), siteScore(infos[i].FromWhereSite, prio.SiteOrder)}
+		durTier := durTierUnknown
+		if useDuration {
+			durTier = durationTier(videoMs, video_duration.OfSubtitle(infos[i]))
+		}
+		key := rankKey{durTier, 0, lt, formatScore(infos[i].Ext, subTypePriority), siteScore(infos[i].FromWhereSite, prio.SiteOrder)}
 		if prio.MatchRelease == nil || *prio.MatchRelease {
-			key[0] = releaseScore(videoTags, releaseTags(filepath.Base(infos[i].FileFullPath)))
+			key[1] = releaseScore(videoTags, releaseTags(filepath.Base(infos[i].FileFullPath)))
 		}
 		if best == nil || key.better(bestKey) {
 			best, bestKey = &infos[i], key
 		}
 	}
 	return best
+}
+
+// Duration tiers. Unknown on either side is neutral (3) rather than bad, so a library
+// without nfo/runtime still falls back to the release/language rules as before.
+const (
+	durTierMismatch = 1
+	durTierFar      = 2
+	durTierNear     = 3
+	durTierUnknown  = 3 // 时长未知时按「差不多」处理，不让它吃亏
+	durTierClose    = 4
+	durTierExact    = 5
+)
+
+// durationTier scores how well a subtitle length matches the video length.
+//
+//	<= 3s   exact   (同一版源，字幕末尾通常差几帧到几秒)
+//	<= 0.5% close
+//	<= 2%   near
+//	<= 8%   far
+//	>  8%   mismatch (多半是另一部片子/另一个剪辑)
+func durationTier(videoMs, subMs int64) int {
+	if videoMs <= 0 || subMs <= 0 {
+		return durTierUnknown
+	}
+	diff := videoMs - subMs
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff <= 3000 {
+		return durTierExact
+	}
+	pct := float64(diff) / float64(videoMs)
+	switch {
+	case pct <= 0.005:
+		return durTierClose
+	case pct <= 0.02:
+		return durTierNear
+	case pct <= 0.08:
+		return durTierFar
+	}
+	return durTierMismatch
 }
 
 // langTier: 4 = preferred ... 1 = least preferred Chinese, 0 = no Chinese.

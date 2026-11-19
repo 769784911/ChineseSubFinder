@@ -76,6 +76,19 @@ MoviePilot 官方插件库里的 **ChineseSubFinder** 插件（“整理入库�
 
 绿联 NAS 的部署步骤、与 Emby 容器的路径映射表见 [docs/ugreen-nas.md](docs/ugreen-nas.md)。
 
+## 字幕命中率
+
+- **迅雷按名字搜**：原来只用哈希（`subxl/{cid}.json`），只有「别人上传过同一份文件」才命中，
+  strm 文件连哈希都算不出来。现在同时调用迅雷影音的名字搜索接口，关键词按
+  「番号 → 标题+年份 → 清洗后的文件名」生成，连续剧用「剧名 SxxExx」。
+- **按时长挑字幕**：字幕时长取最后一句台词的结束时间，视频时长取 nfo 的 `<runtime>` 或 ffprobe，
+  相差 3 秒内最优、超过 8% 视为另一部片子。这是 strm 库唯一可靠的判据。
+  可在「进阶配置」里关掉。
+- **任务可删除**：任务列表每行新增删除按钮（`POST /v1/jobs/delete`）。
+- 手动搜索候选会显示时长差，按接近程度排序。
+
+细节和取舍见 [docs/subtitle-matching.md](docs/subtitle-matching.md)。
+
 ## 部署
 
 - 容器内的目录：`/config`（配置、缓存、日志），`/media`（媒体，设置里的路径必须在 `/media` 下），Web 端口 `19035`。环境变量 `PUID`、`PGID`、`UMASK`、`TZ`、`PERMS` 的含义和上游一样，见 [docker/readme.md](docker/readme.md)。

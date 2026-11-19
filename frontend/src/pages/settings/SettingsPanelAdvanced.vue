@@ -25,6 +25,20 @@
           </q-item-section>
         </q-item>
 
+        <q-item tag="label" v-ripple>
+          <q-item-section>
+            <q-item-label>按时长匹配字幕</q-item-label>
+            <q-item-label caption>
+              字幕时长（最后一句台词的结束时间）与视频时长越接近越优先。时长来自 nfo 里的
+              <code>&lt;runtime&gt;</code> 或 ffprobe；两边都拿得到才生效。strm 媒体库没有文件哈希，
+              这是判断「字幕是不是给这部片子做的」最可靠的依据。
+            </q-item-label>
+          </q-item-section>
+          <q-item-section avatar>
+            <q-toggle v-model="form.sub_priority.duration_match" />
+          </q-item-section>
+        </q-item>
+
         <q-item class="stack-xs">
           <q-item-section>
             <q-item-label>语言偏好</q-item-label>

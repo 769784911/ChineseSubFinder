@@ -22,6 +22,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	taskQueue2 "github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/task_queue"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/video_duration"
 )
 
 // SubCandidate is one subtitle file found by a manual search, for the user to pick from.
@@ -32,8 +33,11 @@ type SubCandidate struct {
 	IsChinese bool     `json:"is_chinese"` // the automatic ranking never picks non-Chinese ones
 	Ext       string   `json:"ext"`
 	Name      string   `json:"name"`
-	Best      bool     `json:"best"`    // the one the automatic ranking would save
-	Preview   []string `json:"preview"` // first dialogue lines
+	Best      bool     `json:"best"`           // the one the automatic ranking would save
+	Preview   []string `json:"preview"`        // first dialogue lines
+	Duration  int64    `json:"duration"`       // 字幕时长（毫秒），最后一句台词的结束时间
+	DeltaMs   int64    `json:"delta_ms"`       // 与视频时长的差值（毫秒），正数表示字幕更长
+	HasDelta  bool     `json:"has_delta"`      // 视频与字幕时长都已知时为 true
 	Path      string   `json:"-"`
 }
 
@@ -127,6 +131,7 @@ func (d *Downloader) keepCandidates(videoFPath string, files []string) ([]SubCan
 	}
 	best := d.mk.SelectOneSubFile(videoFPath, files)
 	parser := sub_parser_hub.NewSubParserHub(d.log, ass.NewParser(d.log), srt.NewParser(d.log))
+	videoMs := video_duration.Of(videoFPath)
 
 	out := make([]SubCandidate, 0)
 	seen := make(map[string]bool)
@@ -158,7 +163,12 @@ func (d *Downloader) keepCandidates(videoFPath string, files []string) ([]SubCan
 			Name:      sitePrefix.ReplaceAllString(filepath.Base(f), ""),
 			Best:      best != nil && best.FileFullPath == f,
 			Preview:   make([]string, 0),
+			Duration:  video_duration.OfSubtitle(*info),
 			Path:      kept,
+		}
+		if videoMs > 0 && c.Duration > 0 {
+			c.HasDelta = true
+			c.DeltaMs = c.Duration - videoMs
 		}
 		for _, dlg := range info.Dialogues {
 			if len(c.Preview) >= previewLines {
@@ -170,14 +180,27 @@ func (d *Downloader) keepCandidates(videoFPath string, files []string) ([]SubCan
 		}
 		out = append(out, c)
 	}
-	// recommended first, then Chinese, then the rest; ID still names the file
+	// recommended first, then Chinese, then the rest; within a group the closest duration wins
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Best != out[j].Best {
 			return out[i].Best
 		}
-		return out[i].IsChinese && !out[j].IsChinese
+		if out[i].IsChinese != out[j].IsChinese {
+			return out[i].IsChinese
+		}
+		if out[i].HasDelta && out[j].HasDelta {
+			return abs64(out[i].DeltaMs) < abs64(out[j].DeltaMs)
+		}
+		return out[i].HasDelta
 	})
 	return out, nil
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // SaveCandidate writes a picked subtitle next to the video the way the queue does: old

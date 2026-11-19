@@ -124,6 +124,7 @@ func InitRouter(
 		GroupV1.POST("/jobs/change-job-status", cbV1.ChangeJobStatusHandler)
 		GroupV1.POST("/jobs/log", cbV1.JobLogHandler)
 		GroupV1.POST("/jobs/retry", cbV1.RetryJobHandler)
+		GroupV1.POST("/jobs/delete", cbV1.DeleteJobHandler)
 
 		//GroupV1.POST("/video/list/refresh", cbV1.RefreshVideoListHandler)
 		GroupV1.GET("/video/list/refresh-status", cbV1.RefreshVideoListStatusHandler)

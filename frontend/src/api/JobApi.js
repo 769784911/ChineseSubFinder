@@ -13,6 +13,8 @@ class JobApi extends BaseApi {
 
   retry = (id) => this.http(`/v1/jobs/retry`, { id }, 'POST');
 
+  remove = (id) => this.http(`/v1/jobs/delete`, { id }, 'POST');
+
   getLog = (id) => this.http(`/v1/jobs/log`, { id }, 'POST');
 
   getOverview = () => this.http('/v1/overview');

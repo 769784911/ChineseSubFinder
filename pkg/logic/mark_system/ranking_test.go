@@ -40,7 +40,7 @@ func TestPickBest(t *testing.T) {
 		{"english only is never picked", []subparser.FileInfo{english}, prio("bilingual", true), video, ""},
 	}
 	for _, c := range cases {
-		got := pickBest(c.subs, c.vid, 0, c.p)
+		got := pickBest(c.subs, c.vid, 0, c.p, 0)
 		gotPath := ""
 		if got != nil {
 			gotPath = got.FileFullPath
@@ -48,6 +48,57 @@ func TestPickBest(t *testing.T) {
 		if gotPath != c.want {
 			t.Errorf("%s: got %q want %q", c.name, gotPath, c.want)
 		}
+	}
+}
+
+// 时长是唯一能识破「另一部片子/另一个剪辑」的信号：strm 库没有哈希可用。
+func TestDurationTier(t *testing.T) {
+	const vid = int64(171 * 60 * 1000) // 171 分钟
+	cases := []struct {
+		sub  int64
+		want int
+	}{
+		{vid - 500, durTierExact},      // 差 0.5 秒
+		{vid + 2000, durTierExact},     // 差 2 秒
+		{vid - 20*1000, durTierClose},  // 差 20 秒（≈0.2%）
+		{vid - 60*1000, durTierNear},   // 差 1 分钟（≈0.6%）
+		{vid - 6*60*1000, durTierFar},  // 差 6 分钟（≈3.5%）
+		{86 * 60 * 1000, durTierMismatch}, // 另一部片子
+		{0, durTierUnknown},
+	}
+	for _, c := range cases {
+		if got := durationTier(vid, c.sub); got != c.want {
+			t.Errorf("durationTier(vid, %d) = %d, want %d", c.sub, got, c.want)
+		}
+	}
+	if got := durationTier(0, vid); got != durTierUnknown {
+		t.Errorf("unknown video duration must be neutral, got %d", got)
+	}
+}
+
+// 时长对得上但发布组不同，应该压过「发布组对得上但时长差 10 分钟」的那份。
+func TestPickBestPrefersDuration(t *testing.T) {
+	video := "/media/movie/Odyssey.2026.2160p.WEB-DL.H.265-FLUX.mkv"
+	withDialogue := func(site, name string, lang language.MyLanguage, end string) subparser.FileInfo {
+		s := sub(site, name, lang)
+		s.Dialogues = []subparser.OneDialogue{{StartTime: "00:00:01,000", EndTime: end, Lines: []string{"a"}}}
+		return s
+	}
+	rightCut := withDialogue("xunlei", "Odyssey.2026.1080p.WEB-DL.chs.srt", language.ChineseSimple, "02:51:20,000")
+	wrongCut := withDialogue("subhd", "Odyssey.2026.2160p.WEB-DL.H.265-FLUX.chs.srt", language.ChineseSimple, "01:26:10,000")
+
+	p := prio(settings.SubLangChs, true)
+	got := pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000)
+	if got == nil || got.FileFullPath != rightCut.FileFullPath {
+		t.Fatalf("duration should win, got %v", got)
+	}
+
+	// 关掉时长匹配后回到原来的发布组规则
+	off := false
+	p.DurationMatch = &off
+	got = pickBest([]subparser.FileInfo{wrongCut, rightCut}, video, 0, p, 171*60*1000)
+	if got == nil || got.FileFullPath != wrongCut.FileFullPath {
+		t.Fatalf("with duration matching off the release match should win, got %v", got)
 	}
 }
 

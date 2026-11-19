@@ -2,6 +2,8 @@ package xunlei
 
 import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_keyword"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types"
 	"path/filepath"
 	"testing"
 
@@ -35,7 +37,8 @@ func TestGetList(t *testing.T) {
 	}
 
 	defInstance()
-	outList, err := xunleiInstance.getSubListFromFile(gVideoFPath)
+	keywords := sub_keyword.ForMovie(gVideoFPath, types.VideoNfoInfo{})
+	outList, err := xunleiInstance.getSubListFromFile(gVideoFPath, keywords)
 	if err != nil {
 		t.Error(err)
 	}
