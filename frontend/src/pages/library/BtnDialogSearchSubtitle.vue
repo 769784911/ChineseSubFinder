@@ -11,11 +11,16 @@
         <div class="text-grey ellipsis" :title="path">{{ path?.split(/\/|\\/).pop() }}</div>
       </q-card-section>
       <q-tabs v-model="tab" dense no-caps align="left" active-color="primary" indicator-color="primary">
+        <q-tab name="browse" icon="format_list_bulleted" label="接口清单" />
         <q-tab name="auto" icon="travel_explore" label="程序搜索" />
         <q-tab name="manual" icon="open_in_new" label="外部网站" />
       </q-tabs>
       <q-separator />
       <q-tab-panels v-model="tab" style="max-height: 65vh" class="scroll">
+        <q-tab-panel name="browse">
+          <!-- 接口返回的全部结果，原样列出，自己挑一条再下（和自动下载隔离） -->
+          <sub-browse-panel v-if="visible" :path="path" :is-movie="isMovie" />
+        </q-tab-panel>
         <q-tab-panel name="auto">
           <search-panel-auto :is-movie="isMovie" :path="path" />
         </q-tab-panel>
@@ -32,6 +37,7 @@
 import { ref } from 'vue';
 import SearchPanelManual from 'pages/library/SearchPanelManual.vue';
 import SearchPanelAuto from 'pages/library/SearchPanelAuto.vue';
+import SubBrowsePanel from 'pages/library/SubBrowsePanel.vue';
 
 defineProps({
   path: String,
@@ -55,5 +61,5 @@ defineProps({
 });
 
 const visible = ref(false);
-const tab = ref('auto');
+const tab = ref('browse');
 </script>

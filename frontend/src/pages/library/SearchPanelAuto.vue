@@ -64,7 +64,8 @@
                   :color="deltaColor(item.delta_ms)"
                   :title="`字幕时长 ${fmtDuration(item.duration)}，与视频时长相差 ${fmtDelta(item.delta_ms)}`"
                 >
-                  <q-icon name="schedule" size="12px" class="q-mr-xs" />{{ fmtDelta(item.delta_ms) }}
+                  <q-icon name="schedule" size="12px" class="q-mr-xs" />
+                  {{ fmtDuration(item.duration) }}（{{ fmtDelta(item.delta_ms) }}）
                 </q-badge>
                 <q-badge v-if="item.best" color="positive" title="自动下载时程序会选择这一个">
                   <q-icon name="thumb_up" size="12px" class="q-mr-xs" />程序推荐
