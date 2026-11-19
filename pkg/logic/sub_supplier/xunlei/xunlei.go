@@ -54,14 +54,19 @@ func (s *Supplier) CheckAlive() (bool, int64) {
 	// 计算当前时间
 	startT := time.Now()
 	jsonList, err := s.getSubInfos(checkFileName, checkCID)
+	if err == nil && len(jsonList.Sublist) > 0 {
+		s.isAlive = true
+		return true, time.Since(startT).Milliseconds()
+	}
 	if err != nil {
-		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "Error", err)
-		s.isAlive = false
-		return false, 0
+		s.log.Warningln(s.GetSupplierName(), "CheckAlive hash api:", err)
 	}
 
-	if len(jsonList.Sublist) < 1 {
-		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "Sublist < 1")
+	// 哈希接口挂了不代表站点不可用：真正干活的是名字搜索接口，用它再确认一次，
+	// 否则这里一失败整个字幕源就被判定为不可用，搜索逻辑再对也没机会执行。
+	items, errName := s.SearchByName(checkSearchKeyword)
+	if errName != nil || len(items) < 1 {
+		s.log.Errorln(s.GetSupplierName(), "CheckAlive", "name search also failed:", errName)
 		s.isAlive = false
 		return false, 0
 	}
@@ -349,4 +354,6 @@ type SublistSliceXunLei struct {
 const (
 	checkFileName = "CheckFileName"
 	checkCID      = "FB4E2AFF106112136DFC5ACC7339EB29D1EC0CF8"
+	// 名字搜索接口的存活探测词：挑一个有稳定结果的片子，避免用番号（很多番号本来就没字幕）
+	checkSearchKeyword = "Interstellar 2014"
 )
