@@ -122,7 +122,12 @@ func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, key
 			continue
 		}
 		for _, item := range items {
-			if item.Url == "" || seen[item.Url] {
+			// 只去掉完全相同的地址（接口偶尔会把同一条返回两次）；
+			// 同名不同 cid 的副本、各种语言版本一律保留，全部列出来由人挑。
+			if item.Url == "" {
+				continue
+			}
+			if seen[item.Url] {
 				continue
 			}
 			seen[item.Url] = true
@@ -194,9 +199,6 @@ func (d *Downloader) BrowseSubtitles(videoType common.VideoType, videoFPath, key
 		return out[i].Name < out[j].Name
 	})
 
-	if len(out) > 300 {
-		out = out[:300]
-	}
 	d.log.Infof("BrowseSubtitles %s | 关键词 %v | 返回 %d 条", filepath.Base(videoFPath), keywords, len(out))
 	return out, keywords, nil
 }

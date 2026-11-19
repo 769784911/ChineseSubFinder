@@ -32,9 +32,9 @@ import (
 )
 
 const (
-	// 每个关键词最多取几条候选
-	perKeywordTopN = 6
-	// 一个视频最多下载几份候选：时长/语言排序需要多个候选才有意义，但每份都要花一次请求配额
+	// 每个关键词最多收集多少条候选（只是内存里的列表，不产生额外请求）
+	perKeywordTopN = 30
+	// 一个视频最多真正下载几份：每份都要一次请求，所以排序后只下最靠前的几条
 	maxDownloadPerVideo = 4
 	// 存活探测词：挑一个有稳定结果的片子，不要用番号（很多番号本来就没字幕）
 	checkKeyword = "Interstellar 2014"
@@ -195,7 +195,7 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		var mismatched int
 		hits, mismatched = splitByCode(videoCode, hits)
 		s.log.Infoln(s.GetSupplierName(), "番号校验:", videoCode,
-			"| 保留", len(hits), "条 | 丢弃（番号不符或无番号）", mismatched, "条")
+			"| 候选", len(hits)+mismatched, "条 → 番号一致", len(hits), "条（丢弃", mismatched, "条）")
 		if len(hits) == 0 {
 			s.log.Warningln(s.GetSupplierName(), "搜索结果的番号全部对不上，放弃这个视频:", videoCode)
 			return nil, nil
@@ -231,7 +231,7 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		}
 		hits = kept
 		s.log.Infoln(s.GetSupplierName(), "时长校验:", "视频", video_duration.Short(videoMs),
-			"| 保留", len(hits), "条 | 丢弃", dropped, "条")
+			"| 候选", len(hits)+dropped, "条 → 时长对得上", len(hits), "条（丢弃", dropped, "条）")
 		if len(hits) == 0 {
 			s.log.Warningln(s.GetSupplierName(), "候选中没有时长对得上的，放弃这个视频:", filepath.Base(filePath))
 			return nil, nil
@@ -250,7 +250,16 @@ func (s *Supplier) searchAndDownload(filePath string, keywords []string) ([]supp
 		}
 		return hits[i].item.Score > hits[j].item.Score
 	})
+	// 有中文候选时就不用再下非中文的了：打分阶段语言优先，非中文永远选不上，白花一次请求
+	if chineseOnly := filterChinese(hits); len(chineseOnly) > 0 && len(chineseOnly) < len(hits) {
+		s.log.Infoln(s.GetSupplierName(), "有中文候选", len(chineseOnly), "条，跳过其余",
+			len(hits)-len(chineseOnly), "条非中文候选")
+		hits = chineseOnly
+	}
+
 	if len(hits) > maxDownloadPerVideo {
+		s.log.Infoln(s.GetSupplierName(), "可下载候选", len(hits), "条，按排序只下载前",
+			maxDownloadPerVideo, "条（其余不下载，节省请求；需要全量请看「接口清单」）")
 		hits = hits[:maxDownloadPerVideo]
 	}
 
@@ -348,4 +357,15 @@ func durDistance(subMs, videoMs int64) int64 {
 	} else {
 		return d
 	}
+}
+
+// filterChinese 只保留中文候选，没有中文时返回空（调用方据此决定是否回退）
+func filterChinese(cands []candidate) []candidate {
+	out := make([]candidate, 0, len(cands))
+	for _, c := range cands {
+		if language.HasChineseLang(c.lang) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
