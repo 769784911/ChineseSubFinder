@@ -18,6 +18,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/decode"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/file_downloader"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/notify_center"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/ratelimit"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/sirupsen/logrus"
 )
@@ -163,6 +164,7 @@ func (s *Supplier) getSubInfos(fileHash, fileName, qLan string) ([]SublistShoote
 	if err != nil {
 		return nil, err
 	}
+	ratelimit.WaitSupplier(common.SubSiteShooter, settings.Get().AdvancedSettings.SuppliersSettings.Shooter.RootUrl)
 	resp, err := httpClient.R().
 		SetFormData(map[string]string{
 			"filehash": fileHash,

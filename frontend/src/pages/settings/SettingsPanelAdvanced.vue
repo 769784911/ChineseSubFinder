@@ -82,6 +82,22 @@
               <q-item-section class="text-black">
                 {{ siteLabel(site) }}
                 <span class="text-grey-7 text-caption q-ml-xs">{{ site }}</span>
+                <div
+                  v-if="form.suppliers_settings && form.suppliers_settings[site]"
+                  class="row items-center q-gutter-x-xs q-mt-xs"
+                >
+                  <span class="text-caption text-grey-7">请求间隔</span>
+                  <q-input
+                    v-model.number="form.suppliers_settings[site].min_interval_ms"
+                    type="number"
+                    dense
+                    outlined
+                    style="width: 120px"
+                    suffix="ms"
+                    :title="'同一个域名两次请求的最小间隔；0 用站点默认值，-1 表示不限制'"
+                  />
+                  <span class="text-caption text-grey-7">0=默认，-1=不限</span>
+                </div>
               </q-item-section>
               <q-item-section side>
                 <div class="row no-wrap">

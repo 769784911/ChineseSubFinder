@@ -33,8 +33,8 @@ import (
 const (
 	// 每个关键词最多取几条候选
 	perKeywordTopN = 4
-	// 一个视频最多下载几份候选：时长/语言排序需要多个候选才有意义
-	maxDownloadPerVideo = 6
+	// 一个视频最多下载几份候选：时长/语言排序需要多个候选才有意义，但每份都要花一次请求配额
+	maxDownloadPerVideo = 4
 	// 存活探测词：挑一个有稳定结果的片子，不要用番号（很多番号本来就没字幕）
 	checkKeyword = "Interstellar 2014"
 )

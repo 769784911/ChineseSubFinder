@@ -17,6 +17,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/cache_center"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/ratelimit"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/sirupsen/logrus"
 )
@@ -62,6 +63,8 @@ func (f *FileDownloader) Get(supplierName string, topN int64, videoFileName stri
 	}
 	// 如果不存在那么就先下载，然后再存入缓存中
 	if found == false {
+		// 字幕文件也从同一家 CDN 拉，和接口请求共享同一节奏，避免一次扫描把它打爆
+		ratelimit.WaitSupplier(supplierName, fileDownloadUrl)
 		fileData, downloadFileName, err := pkg.DownFile(f.Log, fileDownloadUrl)
 		if err != nil {
 			return nil, err

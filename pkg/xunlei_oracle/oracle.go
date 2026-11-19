@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/ratelimit"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 )
@@ -63,18 +65,40 @@ func Search(keyword string) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	var r reply
-	resp, err := httpClient.R().
-		SetResult(&r).
-		Get(fmt.Sprintf(SearchUrl(), url.QueryEscape(keyword)))
-	if err != nil {
-		if resp != nil {
-			return nil, fmt.Errorf("xunlei search %q: %v (status %d)", keyword, err, resp.StatusCode())
+	requestURL := fmt.Sprintf(SearchUrl(), url.QueryEscape(keyword))
+
+	var lastErr error
+	// 被限流（429/403）时退一步再试一次，别把整轮扫描拖垮
+	for attempt := 0; attempt < 2; attempt++ {
+		// 同一域名的请求按间隔排队，全库扫描时不会一口气打几十个出去
+		ratelimit.WaitSupplier(common.SubSiteXunLeiSearch, requestURL)
+
+		var r reply
+		resp, err := httpClient.R().SetResult(&r).Get(requestURL)
+		if err != nil {
+			if resp != nil {
+				return nil, fmt.Errorf("xunlei search %q: %v (status %d)", keyword, err, resp.StatusCode())
+			}
+			return nil, fmt.Errorf("xunlei search %q: %w", keyword, err)
 		}
-		return nil, fmt.Errorf("xunlei search %q: %w", keyword, err)
+		if code := resp.StatusCode(); code == 429 || code == 403 {
+			lastErr = fmt.Errorf("xunlei search %q: HTTP %d，可能被限流，建议把「请求间隔」调大", keyword, code)
+			time.Sleep(retryBackoff(attempt))
+			continue
+		}
+		if r.Code != 0 {
+			return nil, fmt.Errorf("xunlei search %q: code %d %s", keyword, r.Code, r.Result)
+		}
+		return r.Data, nil
 	}
-	if r.Code != 0 {
-		return nil, fmt.Errorf("xunlei search %q: code %d %s", keyword, r.Code, r.Result)
+	return nil, lastErr
+}
+
+// retryBackoff 被限流后的等待时间：5s、10s，最多 10s
+func retryBackoff(attempt int) time.Duration {
+	d := time.Duration(5*(attempt+1)) * time.Second
+	if d > 10*time.Second {
+		d = 10 * time.Second
 	}
-	return r.Data, nil
+	return d
 }

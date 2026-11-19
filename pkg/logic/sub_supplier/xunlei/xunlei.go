@@ -20,6 +20,7 @@ import (
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/language"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/logic/file_downloader"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/notify_center"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/ratelimit"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/settings"
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/sub_parser_hub"
 	"github.com/sirupsen/logrus"
@@ -209,9 +210,12 @@ func (s *Supplier) getSubInfos(filePath, cid string) (SublistSliceXunLei, error)
 	if err != nil {
 		return jsonList, err
 	}
+	requestURL := fmt.Sprintf(settings.Get().AdvancedSettings.SuppliersSettings.Xunlei.RootUrl, cid)
+	// 和迅雷的其他接口共享同一节奏，避免扫描时把请求堆在一起
+	ratelimit.WaitSupplier(common.SubSiteXunLei, requestURL)
 	resp, err := httpClient.R().
 		SetResult(&jsonList).
-		Get(fmt.Sprintf(settings.Get().AdvancedSettings.SuppliersSettings.Xunlei.RootUrl, cid))
+		Get(requestURL)
 	if err != nil {
 		if resp != nil {
 			s.log.Errorln(s.GetSupplierName(), "NewHttpClient:", filePath, err.Error())
