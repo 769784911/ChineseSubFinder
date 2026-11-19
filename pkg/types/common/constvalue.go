@@ -30,6 +30,9 @@ const (
 	VideoExtRmvb = ".rmvb"
 	VideoExtIso  = ".iso"
 	VideoExtM2ts = ".m2ts"
+	// PATCH(strm): .strm 播放列表文件（cloud-media-sync / onestrm 等生成的 Emby strm 库），
+	// 默认纳入视频扩展名，这样目录扫描会把它当作一个待处理视频。
+	VideoExtStrm = ".strm"
 )
 
 const (

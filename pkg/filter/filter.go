@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 	"github.com/sirupsen/logrus"
 )
 
@@ -31,6 +32,12 @@ func SkipFileInfo(l *logrus.Logger, curFile os.DirEntry, fileFullPath string) bo
 	if strings.HasPrefix(parentFolderName, ".@__thumb") == true {
 		l.Debugln("curFile is in .@__thumb folder, skip")
 		return true
+	}
+
+	// PATCH(strm): .strm 是文本播放列表（一两百字节），不能按「小文件」规则跳过，
+	// 否则 strm 媒体库里的影片永远扫不进视频列表。#558 的小文件规则只针对真实视频文件。
+	if curFile.IsDir() == false && strings.EqualFold(filepath.Ext(curFile.Name()), common.VideoExtStrm) == true {
+		return false
 	}
 
 	// 软链接问题 #558

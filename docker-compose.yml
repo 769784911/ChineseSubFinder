@@ -1,0 +1,53 @@
+# ChineseSubFinder（strm 补丁版）—— 绿联 NAS + Emby 部署
+#
+# 项目目录建议放在 /volume1/docker/ChineseSubFinder，
+# 也就是 compose 里的 ./config 会落在 /volume1/docker/ChineseSubFinder/config。
+#
+# 关键点：容器内的媒体目录必须"逐条"对应宿主机的媒体根目录，
+# 因为 CSF 只能在自己看到的路径上读写字幕，Emby 才能在同一个真实目录里看到它。
+# 下面的挂载与 Emby 容器的挂载是 1:1 对齐的，详见 docs/ugreen-nas.md 里的映射表。
+
+services:
+  chinesesubfinder:
+    image: chinesesubfinder-strm:latest
+    # 也可以直接在 NAS 上用本仓库源码构建（把源码放到 ./src）：
+    # build:
+    #   context: ./src
+    #   args:
+    #     VERSION: 2026.11.19-strm
+    container_name: chinesesubfinder
+    hostname: chinesesubfinder
+    restart: unless-stopped
+
+    environment:
+      # 与 emby / emby2 保持一致（两个 Emby 都是 PUID=0 / PGID=0）
+      - PUID=0
+      - PGID=0
+      # 媒体文件本来就属于 root，不需要每次启动遍历整棵媒体树去改属主
+      - PERMS=false
+      - UMASK=022
+      - TZ=Asia/Shanghai
+
+    volumes:
+      - ./config:/config
+
+      # --- HDD 卷：Emby(amilys) 里对应 /data/hddN/media ---
+      - /volume3/HDD1/media:/media/hdd1
+      - /volume4/HDD2/media:/media/hdd2
+      - /volume5/HDD3/media:/media/hdd3
+      - /volume6/HDD4/media:/media/hdd4
+
+      # --- SSD 卷：Emby 里是 /data/ssdN/media，emby2 里是 /data/ssdN/media ---
+      - /volume1/SSD1/media:/media/ssd1
+      # strm 库（cloud-media-sync 生成）在 /volume2/SSD2/media/其他/已刮削
+      - /volume2/SSD2/media:/media/ssd2
+
+    ports:
+      - "19035:19035" # WebUI
+      - "19037:19037" # WebUI 视频列表的封面/截图，别暴露到公网
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"

@@ -64,6 +64,18 @@ MoviePilot 官方插件库里的 **ChineseSubFinder** 插件（“整理入库�
    - 如果两个容器里的媒体路径不同，填写本地路径（MoviePilot 里的路径）和远端路径（本程序里的路径）
 3. 连续剧任务需要剧集目录里已经有 nfo，所以要在 MoviePilot 里开启刮削。
 
+## strm 媒体库
+
+网盘挂载后用 `.strm` 播放列表做 Emby 媒体库的玩法（cloud-media-sync、onestrm 等生成的库）可以直接用，
+相关补丁见 [PATCHES.md](PATCHES.md)。要点：
+
+- `.strm` 已加入默认视频扩展名，扫描时会当作待处理视频。
+- `.strm` 是文本文件、只有一两百字节，不会被「小于 1000 字节」的过滤规则丢掉。
+- 字幕写到同名 `.strm` 旁边，和普通视频一样，Emby 刷新后即可识别。
+- 时间轴校正和内置字幕探测对 `.strm` 无意义，程序会自动跳过。
+
+绿联 NAS 的部署步骤、与 Emby 容器的路径映射表见 [docs/ugreen-nas.md](docs/ugreen-nas.md)。
+
 ## 部署
 
 - 容器内的目录：`/config`（配置、缓存、日志），`/media`（媒体，设置里的路径必须在 `/media` 下），Web 端口 `19035`。环境变量 `PUID`、`PGID`、`UMASK`、`TZ`、`PERMS` 的含义和上游一样，见 [docker/readme.md](docker/readme.md)。

@@ -1,8 +1,10 @@
 # Single-arch (linux/amd64 by default) build of the private fork.
 # Runtime layout matches the upstream "lite" image: /config, /media, port 19035,
 # PUID/PGID/PERMS/UMASK/TZ handled by docker/lite-entrypoint.sh.
-
-FROM node:22-alpine AS frontend
+#
+# 交叉构建（例如在 arm64 机器上出 linux/amd64 镜像）时，前端跑在构建机架构上，
+# 只有 Go 编译走模拟，避免整条流水线都在 QEMU 里跑。
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund

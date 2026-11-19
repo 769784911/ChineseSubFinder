@@ -4,8 +4,11 @@ import (
 	"errors"
 	"math"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg"
+	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/common"
 
 	"github.com/ChineseSubFinder/ChineseSubFinder/pkg/types/subparser"
 
@@ -58,6 +61,14 @@ func (s *SubTimelineFixerHelperEx) Check() bool {
 }
 
 func (s *SubTimelineFixerHelperEx) Process(videoFileFullPath, srcSubFPath string) error {
+
+	// PATCH(strm): .strm 只是指向远端流的播放列表，本地没有可探测的音视频流，
+	// ffprobe/ffmpeg 一定失败；时间轴校正对它没有意义，直接跳过，
+	// 否则字幕已经写入成功却被当成错误返回。
+	if strings.EqualFold(filepath.Ext(videoFileFullPath), common.VideoExtStrm) == true {
+		s.log.Debugln("SubTimelineFixerHelperEx.Process skip .strm playlist:", videoFileFullPath)
+		return nil
+	}
 
 	if s.needDownloadFFMPeg == false {
 		s.log.Errorln("Need Install ffmpeg and ffprobe, Can't Do TimeLine Fix")
