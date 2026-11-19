@@ -6,6 +6,11 @@ class LibraryApi extends BaseApi {
 
   refreshLibrary = () => this.http('/v1/video/list/refresh_main_list', {}, 'POST');
 
+  // 手动触发「扫描 + 入队」：force=true 为全库重新下载
+  scanNow = (force) => this.http('/v1/video/list/scan', { force: !!force }, 'POST');
+
+  scanStatus = () => this.http('/v1/video/list/scan-status');
+
   getList = () => this.http('/v1/video/list/video_main_list');
 
   getImdbId = (data) => this.http('/v1/preview/video_f_path_2_imdb_info', data, 'POST');

@@ -1,6 +1,7 @@
 <template>
   <q-page class="q-pa-md">
     <div class="row items-center q-gutter-sm">
+      <btn-scan-now />
       <btn-dialog-library-refresh />
       <btn-dialog-media-server-subtitle-refresh />
       <q-btn color="primary" outline icon="lock" @click="setLock(true)" label="锁定" />
@@ -42,6 +43,7 @@ import { useLibrary } from 'pages/library/use-library';
 import { computed, reactive, ref } from 'vue';
 import ListItemTV from 'pages/library/tvs/ListItemTV';
 import LibraryListState from 'pages/library/LibraryListState';
+import BtnScanNow from 'pages/library/BtnScanNow';
 import BtnDialogLibraryRefresh from 'pages/library/BtnLibraryRefresh';
 import BtnDialogMediaServerSubtitleRefresh from 'pages/library/BtnMediaServerSubtitleRefresh';
 import { SystemMessage } from 'src/utils/message';

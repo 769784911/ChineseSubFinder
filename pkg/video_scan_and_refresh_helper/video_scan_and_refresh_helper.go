@@ -81,16 +81,60 @@ func NewVideoScanAndRefreshHelper(inSubFormatter ifaces.ISubFormatter, fileDownl
 	return &v
 }
 
+// Start 同步跑一轮扫描（定时任务走这里）。已经有一轮在跑时直接返回。
 func (v *VideoScanAndRefreshHelper) Start(scanLogic *scan_logic.ScanLogic) error {
-
-	v.locker.Lock()
-	if v.running == true {
-		v.locker.Unlock()
+	if v.tryStart() == false {
 		v.log.Infoln("VideoScanAndRefreshHelper is already running")
 		return nil
 	}
+	// 定时任务是常规扫描：不要被上一次手动「全库重下」的标志带跑
+	v.NeedForcedScanAndDownSub = false
+	return v.runScan(scanLogic)
+}
+
+// StartAsync 手动触发一轮「扫描 + 入队」，立刻返回，在后台跑。
+// force=true 时忽略「已有字幕 / 下载时间窗 / 跳过中文」等规则，全库重新下载（会覆盖已有字幕），
+// 并且只按本程序配置的目录扫描，不再受 Emby 片单限制。
+// 返回 false 表示已经有一轮在跑，本次没有启动。
+func (v *VideoScanAndRefreshHelper) StartAsync(scanLogic *scan_logic.ScanLogic, force bool) bool {
+	if v.tryStart() == false {
+		return false
+	}
+	// 拿到运行权之后再改标志：否则在跑的那一轮会被中途改成强制模式
+	v.NeedForcedScanAndDownSub = force
+	go func() {
+		if err := v.runScan(scanLogic); err != nil {
+			v.log.Errorln("ScanAndDownloadNow", err)
+		}
+	}()
+	return true
+}
+
+// IsRunning 是否有一轮扫描在跑
+func (v *VideoScanAndRefreshHelper) IsRunning() bool {
+	v.locker.Lock()
+	defer v.locker.Unlock()
+	return v.running
+}
+
+// IsForcedScan 当前这一轮是否是「全库重新下载」
+func (v *VideoScanAndRefreshHelper) IsForcedScan() bool {
+	v.locker.Lock()
+	defer v.locker.Unlock()
+	return v.running && v.NeedForcedScanAndDownSub
+}
+
+func (v *VideoScanAndRefreshHelper) tryStart() bool {
+	v.locker.Lock()
+	defer v.locker.Unlock()
+	if v.running == true {
+		return false
+	}
 	v.running = true
-	v.locker.Unlock()
+	return true
+}
+
+func (v *VideoScanAndRefreshHelper) runScan(scanLogic *scan_logic.ScanLogic) error {
 
 	startT := time.Now()
 	defer func() {
@@ -106,16 +150,25 @@ func (v *VideoScanAndRefreshHelper) Start(scanLogic *scan_logic.ScanLogic) error
 
 	v.log.Infoln("------------------------------------")
 	v.log.Infoln("Video Scan Started...")
+	if v.NeedForcedScanAndDownSub == true {
+		v.log.Infoln("Forced scan: 忽略已有字幕/时间窗/跳过规则，按本程序配置的目录全量重新下载")
+	}
 	// 先进行扫描
 	scanResult, err := v.ScanNormalMovieAndSeries()
 	if err != nil {
 		v.log.Errorln("ScanNormalMovieAndSeries", err)
 		return err
 	}
-	err = v.ScanEmbyMovieAndSeries(scanResult)
-	if err != nil {
-		v.log.Errorln("ScanEmbyMovieAndSeries", err)
-		return err
+	// 强制扫描只用本地目录的结果：Emby 片单可能没收录这些目录（strm 库、没加进库的文件夹），
+	// 而且强制模式下要拉取全库详情，几千条能卡上几分钟，白等。
+	if v.NeedForcedScanAndDownSub == true {
+		v.log.Infoln("Forced scan: skip Emby API, 只按本程序配置的目录扫描")
+	} else {
+		err = v.ScanEmbyMovieAndSeries(scanResult)
+		if err != nil {
+			v.log.Errorln("ScanEmbyMovieAndSeries", err)
+			return err
+		}
 	}
 	// 过滤出需要下载的视频有那些，并放入队列中
 	err = v.FilterMovieAndSeriesNeedDownload(scanResult, scanLogic)
@@ -297,14 +350,20 @@ func (v *VideoScanAndRefreshHelper) FilterMovieAndSeriesNeedDownload(scanVideoRe
 		}
 	}()
 
-	if scanVideoResult.Normal != nil && settings.Get().EmbySettings.Enable == false {
+	// 强制模式下只用本地目录扫描的结果：Emby 的片单可能没收录这些目录
+	// （比如 strm 库、没加进 Emby 媒体库的文件夹），那时候按 Emby 走下去会漏掉整库。
+	useNormal := scanVideoResult.Normal != nil &&
+		(settings.Get().EmbySettings.Enable == false || v.NeedForcedScanAndDownSub)
+	if useNormal {
 		err := v.filterMovieAndSeriesNeedDownloadNormal(scanVideoResult.Normal, scanLogic)
 		if err != nil {
 			return err
 		}
 	}
 
-	if scanVideoResult.Emby != nil && settings.Get().EmbySettings.Enable == true {
+	useEmby := scanVideoResult.Emby != nil &&
+		settings.Get().EmbySettings.Enable == true && v.NeedForcedScanAndDownSub == false
+	if useEmby {
 
 		// 先获取缓存的 Emby 视频信息，有那些已经在这次扫描的时候播放过了
 

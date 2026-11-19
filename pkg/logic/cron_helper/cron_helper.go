@@ -316,6 +316,18 @@ func (ch *CronHelper) scanVideoProcessAdd2DownloadQueue() {
 	}
 }
 
+// ScanNow 手动触发一轮「扫描 + 入队」。和定时任务用同一个扫描器实例（带 downloadQueue），
+// 避免控制器里那个只用于列表刷新的实例（downloadQueue 为 nil）被误用。
+// 返回 false 表示已经有一轮扫描在跑。
+func (ch *CronHelper) ScanNow(force bool) bool {
+	return ch.videoScanAndRefreshHelper.StartAsync(ch.Downloader.ScanLogic, force)
+}
+
+// ScanRunning 返回（是否在扫描，是否是全库强制扫描）
+func (ch *CronHelper) ScanRunning() (bool, bool) {
+	return ch.videoScanAndRefreshHelper.IsRunning(), ch.videoScanAndRefreshHelper.IsForcedScan()
+}
+
 const (
 	Stopped  = "stopped"
 	Running  = "running"

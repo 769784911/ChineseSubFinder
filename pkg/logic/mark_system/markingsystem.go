@@ -30,6 +30,8 @@ func currentPrefs() (int, *settings.SubPriority) {
 	if prio == nil {
 		prio = settings.NewSubPriority()
 	}
+	// 补上老配置里没有的站点（比如后来新增的 xunlei_search），Check 是幂等的
+	prio.Check()
 	return adv.SubTypePriority, prio
 }
 

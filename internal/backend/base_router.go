@@ -128,6 +128,9 @@ func InitRouter(
 
 		//GroupV1.POST("/video/list/refresh", cbV1.RefreshVideoListHandler)
 		GroupV1.GET("/video/list/refresh-status", cbV1.RefreshVideoListStatusHandler)
+		// 手动触发「扫描 + 入队」，不用等定时任务
+		GroupV1.POST("/video/list/scan", cbV1.ScanNowHandler)
+		GroupV1.GET("/video/list/scan-status", cbV1.ScanStatusHandler)
 		//GroupV1.GET("/video/list", cbV1.VideoListHandler)
 		GroupV1.POST("/video/list/add", cbV1.VideoListAddHandler)
 

@@ -1,6 +1,7 @@
 <template>
   <q-page class="q-pa-md">
     <div class="row items-center q-gutter-sm">
+      <btn-scan-now />
       <btn-dialog-library-refresh />
       <btn-dialog-media-server-subtitle-refresh />
 
@@ -26,6 +27,7 @@
 <script setup>
 import { useLibrary } from 'pages/library/use-library';
 import { computed, reactive } from 'vue';
+import BtnScanNow from 'pages/library/BtnScanNow';
 import BtnDialogLibraryRefresh from 'pages/library/BtnLibraryRefresh';
 import BtnDialogMediaServerSubtitleRefresh from 'pages/library/BtnMediaServerSubtitleRefresh';
 import LibraryListState from 'pages/library/LibraryListState';
